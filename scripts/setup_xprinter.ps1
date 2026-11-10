@@ -89,6 +89,14 @@ if ($connChoice -eq "2") {
         if (-not $existingPort) {
             Add-PrinterPort -Name $portName -PrinterHostAddress $printerIp -PortNumber 9100 -ErrorAction Stop
         }
+        # Tat SNMP de tranh loi Offline kinh dien cua Windows
+        $regPath = "HKLM:\SYSTEM\CurrentControlSet\Control\Print\Monitors\Standard TCP/IP Port\Ports\$portName"
+        if (Test-Path $regPath) {
+            Set-ItemProperty -Path $regPath -Name "SNMP Enabled" -Value 0 -Type DWord -ErrorAction SilentlyContinue
+            Set-ItemProperty -Path $regPath -Name "Protocol" -Value 1 -Type DWord -ErrorAction SilentlyContinue
+            Set-ItemProperty -Path $regPath -Name "PortNumber" -Value 9100 -Type DWord -ErrorAction SilentlyContinue
+            Restart-Service Spooler -Force -ErrorAction SilentlyContinue
+        }
         Set-Printer -Name $printerTargetName -PortName $portName -ErrorAction Stop
         Write-Host ("[OK] Da ket noi may in toi cong mang: " + $portName) -ForegroundColor Green
     } catch {
