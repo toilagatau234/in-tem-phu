@@ -46,7 +46,8 @@ function formatPacking(raw) {
 }
 
 function formatCapacity(raw) {
-  const v = (raw || '').toString().trim();
+  if (raw === null || raw === undefined || raw === '') return '... ml';
+  const v = raw.toString().trim();
   if (!v) return '... ml';
   if (v.toLowerCase().includes('ml') || v.toLowerCase().includes('l')) return v;
   return v + ' ml';
@@ -377,14 +378,17 @@ function buildShippingParcelServerHTML(item, parcelIndex, totalParcels, isStorag
 
   const countHTML = (!isStorage && numbering)
     ? `<span class="pl-count-num">${parcelIndex}</span><span class="pl-count-of">/${totalP}</span>`
-    : `<span class="pl-count-num">${totalP}</span>`;
+    : (isStorage
+        ? `<span class="pl-storage-badge-mini">TỔNG</span><span class="pl-count-num">${totalP}</span>`
+        : `<span class="pl-count-num">${totalP}</span>`);
 
   return `<div class="parcel-label${!hasSender ? ' no-sender' : ''}${isStorage ? ' storage-label' : ''}" data-border="${border}"${isStorage ? ' data-storage="true"' : ''}>
     <div class="pl-main">
-      <div>
+      <div class="pl-header-row">
         <div class="pl-field-label">Người nhận</div>
-        <div class="pl-name">${rName}</div>
+        ${isStorage ? '<span class="pl-storage-tag">📌 KẸP HÓA ĐƠN LƯU KHO</span>' : ''}
       </div>
+      <div class="pl-name">${rName}</div>
       <div class="pl-phone">${rPhone}</div>
       <div class="pl-dest">
         <span class="pl-field-label">Gửi về</span>
@@ -392,7 +396,7 @@ function buildShippingParcelServerHTML(item, parcelIndex, totalParcels, isStorag
       </div>
     </div>
     <div class="pl-side">
-      <div class="pl-count">${countHTML}<span class="pl-count-unit">kiện</span></div>
+      <div class="pl-count${isStorage ? ' pl-count-storage' : ''}">${countHTML}<span class="pl-count-unit">kiện</span></div>
       <div class="pl-hd">
         <span class="pl-field-label">HĐ</span>
         <span class="pl-hd-code">${orderCode}</span>
@@ -931,8 +935,8 @@ const server = http.createServer((req, res) => {
       if (pObj && pObj.PortName && pObj.PortName.startsWith('IP_')) {
         const testIp = pObj.PortName.substring(3);
         try {
-          const pingOut = execSync(`powershell -NoProfile -Command "Test-Connection -ComputerName ${testIp} -Count 1 -Quiet"`, { encoding: 'utf-8', timeout: 4000 });
-          pingResult = pingOut.trim() === 'True';
+          const pingOut = execSync(`ping -n 1 -w 800 ${testIp}`, { encoding: 'utf-8', timeout: 1500 });
+          pingResult = pingOut.includes('TTL=') || pingOut.includes('Reply from');
         } catch (e) {
           pingResult = false;
         }

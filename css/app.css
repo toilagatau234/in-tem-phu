@@ -1689,5 +1689,12 @@ svg.icon {
   cursor: grabbing;
 }
 
+/* Nổi bật phiếu kiện tổng kẹp HĐ lưu kho trên bản xem trước màn hình để nhân viên nhận biết ngay */
+@media screen {
+  .parcel-label.storage-label {
+    box-shadow: 0 0 0 1.5px var(--accent, #16a34a);
+  }
+}
+
 
 

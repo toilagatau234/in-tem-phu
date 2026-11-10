@@ -249,6 +249,51 @@
   white-space: nowrap;
 }
 
+/* Hàng tiêu đề trên cùng của Vùng người nhận: hiển thị nhãn Người nhận và badge Kẹp hóa đơn */
+.pl-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-width: 0;
+  gap: 0.5em;
+}
+
+/* Huy hiệu nhận diện Phiếu kiện kẹp HĐ lưu kho (chống nhầm lẫn khi thao tác kho) */
+.pl-storage-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.62em;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: #000000;
+  color: #ffffff;
+  padding: 0.12em 0.52em;
+  border-radius: 0.3em;
+  line-height: 1.15;
+  white-space: nowrap;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* Huy hiệu chữ TỔNG trong ô số kiện của phiếu kẹp HĐ */
+.pl-storage-badge-mini {
+  display: inline-block;
+  font-size: 0.58em;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background: #000000;
+  color: #ffffff;
+  padding: 0.12em 0.45em;
+  border-radius: 0.25em;
+  line-height: 1.1;
+  margin-right: 0.25em;
+  vertical-align: middle;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
 /* ---------- Vùng trái: người nhận ---------- */
 .pl-main {
   display: flex;
@@ -763,3 +808,15 @@ body[data-printer="xprinter"] .sheet-frame {
 .parcel-strip-grid[data-per-page="10"] .pl-hd { padding-top: 0.2em; padding-bottom: 0.2em; }
 .parcel-strip-grid[data-per-page="9"] .pl-sender,
 .parcel-strip-grid[data-per-page="10"] .pl-sender { padding-top: 0.25em; padding-bottom: 0.3em; }
+
+.parcel-strip-grid[data-per-page="9"] .pl-storage-tag,
+.parcel-strip-grid[data-per-page="10"] .pl-storage-tag {
+  font-size: 0.54em;
+  padding: 0.08em 0.4em;
+}
+
+.parcel-strip-grid[data-per-page="9"] .pl-storage-badge-mini,
+.parcel-strip-grid[data-per-page="10"] .pl-storage-badge-mini {
+  font-size: 0.52em;
+  padding: 0.08em 0.35em;
+}

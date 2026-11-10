@@ -88,7 +88,7 @@ if (-not $allPrinters -or $allPrinters.Count -eq 0) {
             $port = $xp.PortName
             if ($port -like "USB*") {
                 Write-Host "      -> KET NOI: Cap USB truc tiep." -ForegroundColor Cyan
-                Write-Host "         Luu y: May in cắm day USB thi KHONG duoc chay Doi-IP-May-In.bat!" -ForegroundColor Cyan
+                Write-Host "         Luu y: May in cam day USB thi KHONG duoc chay Doi-IP-May-In.bat!" -ForegroundColor Cyan
             } elseif ($port -like "IP_*") {
                 $targetIp = $port.Substring(3)
                 Write-Host ("      -> KET NOI: Mang LAN / IP (" + $targetIp + ")") -ForegroundColor Cyan
@@ -114,7 +114,7 @@ Write-Host "--- 4. KIEM TRA HANG DOI IN (PRINT SPOOLER) ---" -ForegroundColor Cy
 try {
     $stuckJobs = @(Get-PrintJob -PrinterName "Xprinter XP-365B" -ErrorAction SilentlyContinue)
     if ($stuckJobs -and $stuckJobs.Count -gt 0) {
-        Write-Host ("[!] CANH BAO: Co " + $stuckJobs.Count + " lenh in dang bi kẹt/chờ trong hang doi!") -ForegroundColor Yellow
+        Write-Host ("[!] CANH BAO: Co " + $stuckJobs.Count + " lenh in dang bi ket/cho trong hang doi!") -ForegroundColor Yellow
         Write-Host "    -> Neu may in bi loi truoc do, cac lenh cu co the lam tac may in." -ForegroundColor Yellow
         $clearAns = Read-Host "    Ban co muon xoa sach cac lenh in bi ket nay khong? (y/n)"
         if ($clearAns -and $clearAns.Trim().ToLower() -eq "y") {

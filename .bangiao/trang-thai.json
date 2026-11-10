@@ -1,1 +1,28 @@
-﻿{" version\:\2.0\,\task_id\:\TASK-PRINT-MULTI-DEVICE-20261109\,\current_shift\:\2_CODER\,\iteration\:1,\shifts\:{\planner\:{\status\:\COMPLETED\},\coder\:{\status\:\PENDING\}}}
+{
+  "version": "2.0",
+  "task_id": "TASK-PRINT-MULTI-DEVICE-20261109",
+  "current_shift": "DONE",
+  "iteration": 4,
+  "circuit_breaker": {
+    "max_retries": 3,
+    "triggered": false
+  },
+  "shifts": {
+    "planner": {
+      "status": "COMPLETED",
+      "timestamp": "2026-11-10T21:35:45+07:00"
+    },
+    "coder": {
+      "status": "COMPLETED"
+    },
+    "tester": {
+      "status": "COMPLETED",
+      "completed_at": "2026-11-10T23:34:52+07:00"
+    },
+    "reviewer": {
+      "status": "COMPLETED",
+      "verdict": "APPROVED",
+      "completed_at": "2026-11-10T23:42:30+07:00"
+    }
+  }
+}

@@ -760,19 +760,22 @@
 
     var hasSender = (state.shippingSenderMode !== 'none') && !!(sName || sPhone);
 
-    /* Số kiện: Nếu là tem kẹp HĐ lưu kho (isStorageLabel) -> LUÔN CHỈ ghi số tổng kiện (ví dụ "3 kiện").
+    /* Số kiện: Nếu là tem kẹp HĐ lưu kho (isStorageLabel) -> Ghi kèm nhãn TỔNG và tổng số kiện (ví dụ "TỔNG 3 kiện").
        Nếu là tem thường: bật đánh số bộ thì "2/5", tắt thì chỉ tổng "5" */
     var countHTML = (!isStorageLabel && state.shippingNumbering)
       ? '<span class="pl-count-num">' + parcelIndex + '</span><span class="pl-count-of">/' + totalP + '</span>'
-      : '<span class="pl-count-num">' + totalP + '</span>';
+      : (isStorageLabel
+          ? '<span class="pl-storage-badge-mini">TỔNG</span><span class="pl-count-num">' + totalP + '</span>'
+          : '<span class="pl-count-num">' + totalP + '</span>');
 
     return '<div class="parcel-label' + (!hasSender ? ' no-sender' : '') + (isStorageLabel ? ' storage-label' : '') + '" data-border="' + border + '"' + (isStorageLabel ? ' data-storage="true"' : '') + '>' +
       /* Vùng trái: người nhận & Gửi về */
       '<div class="pl-main">' +
-        '<div>' +
+        '<div class="pl-header-row">' +
           '<div class="pl-field-label">Người nhận</div>' +
-          '<div class="pl-name">' + rName + '</div>' +
+          (isStorageLabel ? '<span class="pl-storage-tag">📌 KẸP HÓA ĐƠN LƯU KHO</span>' : '') +
         '</div>' +
+        '<div class="pl-name">' + rName + '</div>' +
         '<div class="pl-phone">' + rPhone + '</div>' +
         '<div class="pl-dest">' +
           '<span class="pl-field-label">Gửi về</span>' +
@@ -781,7 +784,7 @@
       '</div>' +
       /* Cột phải: số kiện, số HĐ, người gửi */
       '<div class="pl-side">' +
-        '<div class="pl-count">' + countHTML + '<span class="pl-count-unit">kiện</span></div>' +
+        '<div class="pl-count' + (isStorageLabel ? ' pl-count-storage' : '') + '">' + countHTML + '<span class="pl-count-unit">kiện</span></div>' +
         '<div class="pl-hd">' +
           '<span class="pl-field-label">HĐ</span>' +
           '<span class="pl-hd-code">' + orderCode + '</span>' +
@@ -817,10 +820,11 @@
 
       var allParcelsHTML = [];
 
-      // KHI IN THỰC TẾ (isPrinting === true):
-      // In thêm 1 tem đầu tiên CHỈ GHI SỐ TỔNG KIỆN để kẹp chung với HĐ lưu kho.
-      // Tem này KHÔNG hiển thị trên xem trước và được in ĐẦU TIÊN để kho dễ thao tác nhất.
-      if (isPrinting && state.shippingIncludeStorage !== false) {
+      // Phiếu kiện tổng kẹp HĐ lưu kho (in đầu tiên)
+      // Khi bật tùy chọn shippingIncludeStorage, hiển thị trực tiếp trên bản xem trước
+      // và in ra đầu tiên để nhân viên nhìn thấy ngay, không bị nhầm lẫn
+      var hasStorageLabel = (state.shippingIncludeStorage !== false);
+      if (hasStorageLabel) {
         allParcelsHTML.push(buildParcelLabelHTML({
           orderCode: state.shippingOrderCode,
           senderName: state.shippingSenderName,
@@ -832,7 +836,7 @@
         }, 0, totalParcelsCount, true));
       }
 
-      // Danh sách tem kiện hàng (Kiện 1 đến N)
+      // Danh sách tem kiện hàng dán thùng (Kiện 1 đến N)
       for (var pIdx = 1; pIdx <= totalParcelsCount; pIdx++) {
         allParcelsHTML.push(buildParcelLabelHTML({
           orderCode: state.shippingOrderCode,
@@ -854,15 +858,19 @@
         var pageCard = document.createElement('div');
         pageCard.className = 'page-card';
 
+        var badgeDesc = (page === 1 && hasStorageLabel)
+          ? ' - gồm 1 phiếu kẹp HĐ'
+          : '';
+
         var badge = document.createElement('div');
         badge.className = 'page-header-badge app-chrome';
         badge.innerHTML = '<span class="badge-num">TỜ A4 SỐ ' + page + ' / ' + totalPages + '</span>' +
-                          '<span class="badge-count">(Chứa ' + pageParcels.length + ' thẻ kiện' + (isPrinting && page === 1 && state.shippingIncludeStorage !== false ? ' - gồm 1 tem kẹp HĐ' : '') + ')</span>';
+                          '<span class="badge-count">(Chứa ' + pageParcels.length + ' thẻ' + badgeDesc + ')</span>';
 
         var frame = document.createElement('div');
         frame.className = 'sheet-frame';
         frame.setAttribute('role', 'img');
-        frame.setAttribute('aria-label', 'Tờ A4 số ' + page + ' trên ' + totalPages + ', ' + pageParcels.length + ' thẻ kiện');
+        frame.setAttribute('aria-label', 'Tờ A4 số ' + page + ' trên ' + totalPages + ', ' + pageParcels.length + ' thẻ');
 
         var sheet = document.createElement('div');
         sheet.className = 'sheet';
@@ -1313,10 +1321,15 @@
 
     if (cat === 'shipping-label') {
       var nShip = parseInt(state.shippingParcelCount, 10);
-      totalLabels = (isNaN(nShip) || nShip < 1) ? 1 : nShip;
+      var parcelsCount = (isNaN(nShip) || nShip < 1) ? 1 : nShip;
+      var hasStorage = (state.shippingIncludeStorage !== false);
+      totalLabels = parcelsCount + (hasStorage ? 1 : 0);
       var sDens = parseInt(state.shippingDensity, 10) || 8;
       var totalPages = Math.ceil(totalLabels / sDens);
-      var summaryText = totalLabels + ' kiện • ' + totalPages + ' tờ A4 (' + (state.a4Brand || 'A4') + ')';
+
+      var summaryText = hasStorage
+        ? parcelsCount + ' kiện (+ 1 phiếu kẹp HĐ) • ' + totalPages + ' tờ A4 (' + (state.a4Brand || 'A4') + ')'
+        : parcelsCount + ' kiện • ' + totalPages + ' tờ A4 (' + (state.a4Brand || 'A4') + ')';
 
       if ($('badge-summary')) $('badge-summary').textContent = summaryText;
 
@@ -1326,7 +1339,7 @@
       }
 
       if ($('page-count-label')) {
-        $('page-count-label').textContent = totalPages + ' tờ A4 (' + totalLabels + ' thẻ kiện)';
+        $('page-count-label').textContent = totalPages + ' tờ A4 (' + totalLabels + ' thẻ' + (hasStorage ? ': ' + parcelsCount + ' kiện + 1 kẹp HĐ' : '') + ')';
       }
 
       var printBtn = $('print-btn');
@@ -1336,10 +1349,10 @@
         if (btnSpan) {
           btnSpan.textContent = 'IN PHIẾU KIỆN (' + (state.a4Brand || 'A4') + ' - Ctrl + P)';
         }
-        if (state.shippingIncludeStorage !== false) {
-          printBtn.title = 'In ' + totalLabels + ' kiện + 1 tem tổng kẹp HĐ lưu kho (in đầu tiên)';
+        if (hasStorage) {
+          printBtn.title = 'In ' + parcelsCount + ' kiện + 1 phiếu tổng kẹp HĐ lưu kho ra máy in ' + (state.a4Brand || 'A4');
         } else {
-          printBtn.title = 'In ' + totalLabels + ' kiện ra máy in ' + (state.a4Brand || 'A4');
+          printBtn.title = 'In ' + parcelsCount + ' kiện ra máy in ' + (state.a4Brand || 'A4');
         }
       }
 
@@ -1792,15 +1805,7 @@
       } else if (window.__IS_REMOTE_MOBILE__) {
         sendPrintJobToServer();
       } else {
-        if (state.category === 'shipping-label') {
-          renderPreviewSheets(true);
-          window.print();
-          setTimeout(function () {
-            renderPreviewSheets(false);
-          }, 400);
-        } else {
-          window.print();
-        }
+        window.print();
       }
     }
 
@@ -1855,15 +1860,11 @@
 
     // Đồng bộ DOM khi người dùng kích hoạt lệnh in từ menu trình duyệt (Ctrl+P / File > Print)
     window.addEventListener('beforeprint', function () {
-      if (state.category === 'shipping-label') {
-        renderPreviewSheets(true);
-      }
+      // Bố cục đã đồng bộ 100% giữa xem trước và in thực tế
     });
 
     window.addEventListener('afterprint', function () {
-      if (state.category === 'shipping-label') {
-        renderPreviewSheets(false);
-      }
+      // Bố cục đã đồng bộ 100% giữa xem trước và in thực tế
     });
 
     // Tự động căn chỉnh khi resize cửa sổ hoặc xoay ngang/dọc điện thoại

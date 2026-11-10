@@ -106,7 +106,7 @@ Add-Line "--- 6. HANG DOI IN (PRINT SPOOLER JOBS) ---"
 try {
     $jobs = @(Get-PrintJob -PrinterName "Xprinter XP-365B" -ErrorAction SilentlyContinue)
     if ($jobs -and $jobs.Count -gt 0) {
-        Add-Line ("  [!] Canh bao: Co " + $jobs.Count + " lenh in dang bi kẹt trong hang doi!")
+        Add-Line ("  [!] Canh bao: Co " + $jobs.Count + " lenh in dang bi ket trong hang doi!")
         foreach ($j in $jobs) {
             Add-Line ("      - Job ID " + $j.ID + ": " + $j.DocumentName + " (Trang thai: " + $j.JobStatus + ")")
         }

@@ -7,7 +7,7 @@ param(
     [int]$TotalCount = 0,
     [int]$StartNumber = 1,
     [int]$TestPreview = 0,
-    [string]$DocumentName = "DTL In Tem Phụ"
+    [string]$DocumentName = "DTL In Tem Phu"
 )
 
 Add-Type -AssemblyName System.Drawing
