@@ -106,6 +106,14 @@
     if (state.category === 'shipping-label') state.printer = 'canon';
     delete state.rollRotate;
     document.body.removeAttribute('data-roll-rot');
+
+    // Trên mobile, nếu tỉ lệ zoom lưu trước đó lớn gây tràn màn hình, ưu tiên đặt về 'fit'
+    if (window.innerWidth <= 899 && state.zoom !== 'fit') {
+      var numZoom = parseFloat(state.zoom);
+      if (isNaN(numZoom) || numZoom > 0.6) {
+        state.zoom = 'fit';
+      }
+    }
   }
 
   /* ---------- Quản lý giao diện Sáng / Tối ---------- */
@@ -193,8 +201,15 @@
       printerType = 'canon';
     }
 
+    var oldPrinter = state.printer;
     state.printer = printerType;
     document.body.setAttribute('data-printer', printerType);
+
+    // Khi chuyển máy in trên thiết bị di động, tự động đưa về chế độ Vừa trang ('fit')
+    // tránh tình trạng bị kẹt tỷ lệ scale cũ gây tràn màn hình
+    if (window.innerWidth <= 899 && oldPrinter !== printerType) {
+      state.zoom = 'fit';
+    }
 
     var btnX = $('btn-printer-xprinter');
     var btnC = $('btn-printer-canon');
@@ -1097,13 +1112,16 @@
     var rightPanel = document.querySelector('.right-preview-panel');
     if (!stage || !rightPanel) return;
 
+    var isMobile = (window.innerWidth <= 899);
+    var viewportW = Math.min(window.innerWidth || 360, document.documentElement.clientWidth || 360);
+
     if (state.printer === 'xprinter') {
       var mmToPx = 96 / 25.4;
       var cardW = 58 * mmToPx; // ≈ 219.2px
       var rollScale = 1.25;
 
       if (state.zoom === 'fit') {
-        var availableW = rightPanel.clientWidth - 56;
+        var availableW = isMobile ? (viewportW - 24) : (rightPanel.clientWidth - 56);
         if (availableW >= 880) {
           // Lưới 3 tem / hàng trên màn hình desktop
           rollScale = Math.min(1.30, Math.max(0.95, (availableW - 54) / (3 * cardW)));
@@ -1123,17 +1141,23 @@
       return;
     }
 
+    // Xử lý tờ A4 (Canon / Brother / Shipping Label)
     var mmToPx = 96 / 25.4;
     var a4WidthPx = 210 * mmToPx; // ≈ 793.7px
 
     var scale = 0.85;
 
     if (state.zoom === 'fit') {
-      var availableWidth = rightPanel.clientWidth - 48;
-      // Đảm bảo tờ A4 luôn nằm gọn trong khung nhìn, không tràn ngang
-      scale = Math.min(0.96, Math.max(0.35, availableWidth / a4WidthPx));
+      // Trên mobile: lấy chiều rộng thực tế của màn hình trừ lề đệm 24px (12px mỗi bên)
+      // Trên desktop: lấy chiều rộng khung bên phải trừ padding 48px
+      var availableWidth = isMobile ? Math.max(260, viewportW - 24) : (rightPanel.clientWidth - 48);
+      // Đảm bảo tờ A4 luôn nằm gọn 100% trong khung nhìn màn hình, không bao giờ tràn ngang
+      var maxFitScale = isMobile ? 0.90 : 0.96;
+      scale = Math.min(maxFitScale, Math.max(0.25, availableWidth / a4WidthPx));
+    } else if (state.zoom === 1.0 || state.zoom === '1.0') {
+      scale = 1.0;
     } else {
-      scale = parseFloat(state.zoom) || 0.85;
+      scale = parseFloat(state.zoom) || (isMobile ? 0.42 : 0.85);
     }
 
     stage.style.setProperty('--scale', scale.toFixed(4));
@@ -1142,13 +1166,13 @@
   /* Các nút điều khiển phóng to / thu nhỏ bản xem trước */
   $('btn-zoom-out').addEventListener('click', function () {
     var current = parseFloat(getComputedStyle($('stage')).getPropertyValue('--scale')) || 0.85;
-    state.zoom = Math.max(0.35, current - 0.1).toFixed(2);
+    state.zoom = Math.max(0.25, current - 0.08).toFixed(2);
     adjustPreviewScale();
   });
 
   $('btn-zoom-in').addEventListener('click', function () {
     var current = parseFloat(getComputedStyle($('stage')).getPropertyValue('--scale')) || 0.85;
-    state.zoom = Math.min(1.5, current + 0.1).toFixed(2);
+    state.zoom = Math.min(1.5, current + 0.08).toFixed(2);
     adjustPreviewScale();
   });
 
@@ -1471,6 +1495,9 @@
     if (catShipping) {
       catShipping.addEventListener('click', function () {
         state.category = 'shipping-label';
+        if (window.innerWidth <= 899) {
+          state.zoom = 'fit';
+        }
         setPrinter('canon');
         syncUI(true);
       });
@@ -1839,9 +1866,9 @@
       }
     });
 
-    // Tự động căn chỉnh khi resize cửa sổ
+    // Tự động căn chỉnh khi resize cửa sổ hoặc xoay ngang/dọc điện thoại
     window.addEventListener('resize', function () {
-      if (state.zoom === 'fit') {
+      if (state.zoom === 'fit' || window.innerWidth <= 899) {
         adjustPreviewScale();
       }
     });
