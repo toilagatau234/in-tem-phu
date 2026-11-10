@@ -1,0 +1,21 @@
+# Dependency & Build
+node_modules/
+
+# Big binary files (>100MB exceeds GitHub limit)
+*.exe
+*.zip
+*.tar.gz
+*.rar
+
+# Debug & Temporary files
+mobile_header_bug.png
+BAO-CAO-MAY-KHO.txt
+data_debug/
+.impeccable/
+test_mobile.js
+test_*.js
+*.log
+
+# OS temporary files
+Thumbs.db
+.DS_Store

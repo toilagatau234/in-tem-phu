@@ -1,0 +1,89 @@
+<driver version='6.6'>
+
+<stock>
+Name=2 x 4
+Data=WkxJQhwAAAAaAAAAeJwrOMbA8KCHkeEbCwMYwwALAyMjAGYbBJ4=
+Type=Die Cut
+</stock>
+
+<stock>
+Name=4 x 4
+Data=WkxJQhwAAAAZAAAAeJx70MPI8ACIv7EwgDEMsDAwMQIAbFkE1g==
+Type=Die Cut
+</stock>
+
+<stock>
+Name=4 x 6
+Data=WkxJQhwAAAAaAAAAeJx70MPIEBDMxPCNhQGMYYCFgZkRAFnSBA8=
+Type=Die Cut
+</stock>
+
+<stock>
+Name=58x40
+Data=WkxJQhwAAAAVAAAAeJyb8IiBwWEOAwZgYWBhBAA7zwJY
+Type=Die Cut
+</stock>
+
+<preset default='true'>
+Data=WkxJQvQFAADyAAAAeJxz8TU2esPKwBDBUMBQxJDJkMdQwpAKZCkARQIYdBmMGcwYTBmcGAgBRhYm9jsMAqz8qowMTAwsjBMYXZhSGBiBEqeBJCMDiGQAmmTBUMFgwmBA0DxSABMQM4PcwAAjUMESoKCvS4gfSB3Qq0C3AIEkA8MTHoj8Dm4GhgJxCPsOKCyYUPX/+4/bbnOgGbeAWEAdFS/gYmA4xAY0G4h1WBgYHIDuugRULwHWJaAOghCVo2AUjIKRDlJYGFlA9DkJVHEmcOkmBC4xQSx2IP4PBLDyLgCqDlSGIdMMUPUg8KCHEVw+FhcXlxQn57AAANocJxg=
+</preset>
+
+<font type='Bar Code'>
+Name=Sample Bar Code Font
+Data=WkxJQqgAAABAAAAAeJybwMgABgoaZgbBibkFOakKTolFCs75KakKbvl5JQxIAKT0NFgxQwoDGkhAF0AC7GCSBUOcEY8edAAAgSgJ5Q==
+</font>
+
+<options model='Xprinter XP-365B'>
+[DATA:\Settings]
+"Cache Size"=dword:00040000
+"Caching Location"=dword:00000001
+"Disable Shared PaperSize"=hex:00
+"Disable User Defined PaperSize"=hex:00
+"Format Cache: ID Max"=dword:00000063
+"Format Cache: ID Min"=dword:00000000
+"Graphic Cache: ID Max"=dword:00000063
+"Graphic Cache: ID Min"=dword:00000000
+"Non-Caching Location"=dword:00000001
+"TCP Port Delayed Close Period"=dword:000003e8
+"User Form: Data"=hex:90,e2,00,00,40,9c,00,00,00,00,00,00,00,00,00,00,00,00,00,\
+  00,00,00,00,00,01,00,00,01
+"User Form: Label Stock Type"=dword:00000000
+"User Form: Name"="USER"
+"User Form: PrintAreaData"=""
+"User Form: Region"=""
+"User Form: Variable Bottom Margin"=dword:0000319c
+"User Form: Variable Top Margin"=dword:0000319c
+[DATA:\Settings\Cleaning]
+"Block Enabled"=hex:00
+"Reminder Count"=dword:00000000
+"Reminder Frequency"=dword:000004b0
+"Reminders Enabled"=hex:00
+"Usage Data Source"=dword:00000000
+[DATA:\Settings\Status]
+"Advanced Status Comment"=hex:01
+"Show Icon"=hex:01
+"Show On Error"=hex:01
+"Status Monitoring Mode"=dword:00000000
+"Verify Job Complete"=hex:00
+"Verify Page Complete"=hex:00
+</options>
+
+<network>
+[NETWORK:]
+"Connection Retries"=dword:00000002
+"Connection Timeout"=dword:000003e8
+"Network Bidirectional"=hex:01
+"Network Communication"=hex:01
+"Server Address Override"=hex:00
+"TCP Enabled"=hex:01
+"XPML Server Port"=dword:0000140a
+</network>
+
+<security>
+[SECURITY:]
+"Configuration Sharing"=hex:01
+"EnabledTLS"=hex:00
+"Local Access Level"=dword:00000001
+"Network Access Level"=dword:00000001
+</security>
+
