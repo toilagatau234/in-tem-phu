@@ -1,62 +1,63 @@
 ========================================================================
-    HƯỚNG DẪN SỬ DỤNG BỘ PHẦN MỀM IN TEM PHỤ - KHO ĐẠI TÀI LỢI
+     HƯỚNG DẪN SỬ DỤNG BỘ PHẦN MỀM IN TEM PHỤ - KHO ĐẠI TÀI LỢI
 ========================================================================
 
 Thư mục này được thiết kế để HOẠT ĐỘNG HOÀN TOÀN ĐỘC LẬP.
-Bạn có thể copy toàn bộ thư mục này sang bất kỳ máy tính nào (USB, Google Drive).
+Bạn có thể copy toàn bộ thư mục này sang bất kỳ máy tính nào.
 
 ------------------------------------------------------------------------
-1. KHI CHUYỂN SANG MÁY TÍNH KHO MỚI (CHỈ LÀM 1 LẦN ĐẦU TIÊN)
+1. CÁC FILE CHẠY CHÍNH HÀNG NGÀY (Ở THƯ MỤC GỐC)
 ------------------------------------------------------------------------
-Bước 1: Chẩn đoán nhanh máy tính bằng "Kiem-Tra-May-In.bat"
-  - Nhấp chuột phải vào file "Kiem-Tra-May-In.bat" chọn "Run as administrator".
-  - Tool sẽ tự động quét:
-    + Đã có Node.js chưa (cần để in từ điện thoại).
-    + Đã có trình duyệt Chrome / Edge chưa.
-    + Đã có máy in Xprinter chưa, đang cắm cổng USB hay cổng IP mạng.
-    + Nếu dùng IP mạng, tool sẽ ping kiểm tra kết nối ngay lập tức.
-    + Cho phép in thử 1 tem test duy nhất để xác nhận kết nối.
+[1] 1-Khoi-Dong-Tram-In.bat (Khuyên dùng hàng ngày)
+    - Khởi động máy chủ in tự động trên máy tính kho (cổng 3000).
+    - Mở sẵn link giao diện web để in trực tiếp từ máy tính.
+    - Cung cấp địa chỉ IP (ví dụ: http://192.168.1.109:3000) để điện thoại kết nối.
+    - Chế độ: BẤM TRÊN ĐIỆN THOẠI LÀ MÁY IN TỰ ĐỘNG CHẠY NGAY, KHÔNG CẦN BẤM TRÊN MÁY TÍNH!
 
-Bước 2: Cài đặt và cấu hình máy in bằng "Cau-Hinh-May-In-Xprinter.bat"
-  - Nhấp chuột phải chọn "Run as administrator".
-  - Nếu máy chưa có driver: Tool tự mở bộ cài Seagull trong thư mục "driver/".
-  - Chọn kiểu kết nối:
-    [1] Dây cáp USB cắm trực tiếp vào máy tính kho (Khuyên dùng - Ổn định nhất).
-    [2] Dây mạng LAN hoặc WiFi (In qua địa chỉ IP mạng nội bộ).
-  - Tool tự nạp chuẩn khổ tem 58x40mm và hướng in Portrait chuẩn 100%.
+[2] 2-Mo-Giao-Dien-In-Tem.bat
+    - Mở trực tiếp file giao diện in tem bằng trình duyệt Chrome/Edge (chế độ in thủ công A4 qua Ctrl+P).
 
-Bước 3: Mở phần mềm in tem
-  - Nếu in trực tiếp trên máy tính: Mở file "Mo-Phan-Mem-In-Tem.bat" (hoặc "index.html").
-  - Nếu in từ điện thoại: Mở file "Khoi-Dong-In-Qua-Dien-Thoai.bat".
+[3] 3-Tat-Tram-In.bat
+    - Nhấp vào đây khi hết ca làm việc để tắt dịch vụ máy chủ in trên cổng 3000.
+
+[4] 4-Cap-Nhat-Phan-Mem.bat
+    - Nhấp vào đây để tự động kéo phiên bản mới nhất từ GitHub về máy tính.
 
 ------------------------------------------------------------------------
-2. IN TỪ ĐIỆN THOẠI (BẤM TRÊN ĐIỆN THOẠI LÀ MÁY IN TỰ CHẠY NGAY)
+2. IN TỪ ĐIỆN THOẠI QUA MẠNG NỘI BỘ KHO
 ------------------------------------------------------------------------
-- Yêu cầu: Máy tính kho đã cài đặt Node.js (tải miễn phí tại https://nodejs.org).
-- Nhấp đúp file "Khoi-Dong-In-Qua-Dien-Thoai.bat".
-- Trên màn hình máy tính xuất hiện link (VD: http://192.168.1.90:3000) và mã QR.
-- Dùng điện thoại quét mã QR hoặc nhập địa chỉ trên vào Safari/Chrome trên điện thoại.
-  (Lưu ý: Điện thoại và máy tính kho phải bắt chung 1 mạng WiFi trong kho).
-- Thao tác chọn số lượng tem trên điện thoại và bấm "GỬI IN", máy in tại kho sẽ tự động chạy ngay!
+- Bước 1: Trên máy tính kho, mở "1-Khoi-Dong-Tram-In.bat".
+- Bước 2: Trên điện thoại (bắt chung WiFi với máy tính kho), mở Safari hoặc Chrome.
+- Bước 3: Nhập địa chỉ hiển thị trên màn hình máy tính (VD: http://192.168.1.109:3000).
+- Bước 4: Nhập số lượng tem, chọn loại tem (Hũ thủy tinh / Hộp nhựa / Phiếu kiện chành xe).
+- Bước 5: Bấm nút "GỬI IN TỚI MÁY IN", máy in tại kho sẽ tự động nhận lệnh và in ra tem ngay lập tức!
 
 ------------------------------------------------------------------------
-3. XỬ LÝ NHANH CÁC LỖI THƯỜNG GẶP TẠI MÁY KHO
+3. KHI GẶP SỰ CỐ MÁY IN - VÀO THƯ MỤC "tien-ich/"
 ------------------------------------------------------------------------
-LỖI 1: Bấm in mà máy in Xprinter hoàn toàn im lặng
-  -> Hãy mở "Kiem-Tra-May-In.bat" để kiểm tra cổng kết nối:
-     + Nếu máy in cắm dây USB: Cổng máy in phải là "USB001" (hoặc USB002).
-       (Nếu trước đó bạn lỡ chạy "Doi-IP-May-In.bat", hãy chạy lại "Cau-Hinh-May-In-Xprinter.bat" và chọn [1] để trả về cổng USB).
-     + Nếu máy in cắm dây mạng LAN: Hãy tắt máy in, nhấn giữ nút FEED rồi bật nguồn để máy in ra phiếu Self-Test. Xem dòng "IP Address: ..." rồi chạy "Doi-IP-May-In.bat" (Run as administrator) để nhập đúng IP đó.
+Trong thư mục "tien-ich/", bạn sẽ tìm thấy các công cụ sửa lỗi nhanh:
 
-LỖI 2: Máy in chạy nhưng in đè rãnh tem / cắt ngang chữ (Lỗi Gap Sensor)
-  -> Hiệu chuẩn rãnh tem chỉ mất 5 giây:
+* SỰ CỐ 1: Bấm in mà máy in Xprinter hoàn toàn im lặng
+  -> Chạy: "tien-ich\2-Sua-Loi-Khong-In-Duoc.bat" (Run as administrator)
+     (Tool sẽ tự động tắt chế độ Offline của Windows, tắt SNMP và khởi động lại Spooler).
+
+* SỰ CỐ 2: Không rõ máy in đã kết nối được với máy tính chưa
+  -> Chạy: "tien-ich\1-Kiem-Tra-May-In.bat" (Run as administrator)
+     (Tool sẽ quét toàn bộ cổng USB/IP, ping máy in và cho phép in thử 1 tem test).
+
+* SỰ CỐ 3: Cài đặt máy tính kho mới hoặc cấu hình lại khổ giấy tem cuộn 58x40mm
+  -> Chạy: "tien-ich\3-Cau-Hinh-May-In-Xprinter.bat" (Run as administrator)
+     (Tool tự động cài driver Seagull và nạp đúng chuẩn khổ giấy 58x40mm).
+
+* SỰ CỐ 4: Máy in đổi mạng hoặc đổi router WiFi
+  -> Chạy: "tien-ich\4-Doi-IP-May-In.bat" để nhập địa chỉ IP mới của máy in.
+
+* SỰ CỐ 5: Máy in chạy nhưng in đè rãnh tem / cắt ngang chữ (Lỗi Gap Sensor máy in nhiệt)
+  -> Hiệu chuẩn rãnh tem phần cứng (chỉ mất 5 giây):
      1. Tắt công tắc nguồn máy in Xprinter.
      2. Nhấn và GIỮ nút [FEED] trên máy in.
      3. Bật công tắc nguồn (tay vẫn giữ nút FEED).
      4. Đợi máy kêu 2 tiếng "Bíp Bíp" thì buông tay ra ngay.
-     5. Máy sẽ tự động đẩy 2 con tem để đo rãnh tem 3mm và dừng lại chuẩn 100%!
+     5. Máy sẽ tự động đẩy giấy để đo mắt đọc rãnh tem 3mm và dừng lại chuẩn 100%!
 
-LỖI 3: Không truy cập được link từ điện thoại
-  -> Kiểm tra xem điện thoại có đang bắt chung mạng WiFi với máy tính kho không.
-  -> Cho phép Node.js đi qua Windows Defender Firewall (chọn Allow Access khi có bảng thông báo).
 ========================================================================

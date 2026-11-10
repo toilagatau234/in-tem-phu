@@ -1,4 +1,7 @@
 @echo off
+REM ===================================================================
+REM TOOL BAT CHIA SE FOLDER QUA MANG CHO MAY KHO
+REM ===================================================================
 title BAT CHIA SE FOLDER IN TEM PHU QUA MANG LAN
 cd /d "%~dp0"
 
@@ -16,14 +19,10 @@ netsh advfirewall firewall set rule group="Chia se Tep va May in" new enable=Yes
 
 REM Tao lai share in-tem-phu cap quyen doc cho Everyone
 net share in-tem-phu /delete >nul 2>&1
-net share in-tem-phu="%~dp0." /grant:everyone,read >nul 2>&1
+net share in-tem-phu="%~dp0.." /grant:everyone,read >nul 2>&1
 
 echo ===================================================================
 echo   DA MO KHOA CHIA SE THANH CONG!
 echo ===================================================================
-echo.
-echo Tren may kho, hay thu lai:
-echo   1. Bam phim Windows + R
-echo   2. Go: \\192.168.1.246\in-tem-phu
 echo.
 pause

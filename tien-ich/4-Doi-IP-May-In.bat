@@ -1,10 +1,10 @@
 @echo off
 REM ===================================================================
-REM TOOL KIEM TRA VA CHAN DOAN MAY IN TEM - KHO DAI TAI LOI
+REM TOOL DOI DIA CHI IP MAY IN XPRINTER XP-365B
 REM ===================================================================
-title KIEM TRA CHAN DOAN MAY IN
+title DOI DIA CHI IP MAY IN XPRINTER XP-365B
 cd /d "%~dp0"
 
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\kiem_tra_may_in.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\scripts\doi_ip.ps1"
 echo.
 pause

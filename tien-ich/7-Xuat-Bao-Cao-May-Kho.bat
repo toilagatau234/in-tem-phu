@@ -5,6 +5,6 @@ REM ===================================================================
 title XUAT BAO CAO MAY KHO
 cd /d "%~dp0"
 
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\xuat_bao_cao.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\scripts\xuat_bao_cao.ps1"
 echo.
 pause
