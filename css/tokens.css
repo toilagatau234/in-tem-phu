@@ -3,6 +3,42 @@
    Thiết kế tinh gọn, vừa vặn cho màn hình máy tính bàn, laptop & di động.
    ========================================================================== */
 
+/* ==========================================================================
+   Phông chữ Times New Roman nhúng trực tiếp phục vụ môi trường chạy offline 100%,
+   đảm bảo bản xem trước trên Android / iOS khớp chính xác 100% với bản in Windows
+   ========================================================================== */
+@font-face {
+  font-family: "Times New Roman";
+  src: url("../fonts/times.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Times New Roman";
+  src: url("../fonts/timesbd.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Times New Roman";
+  src: url("../fonts/timesi.ttf") format("truetype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Times New Roman";
+  src: url("../fonts/timesbi.ttf") format("truetype");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
 :root {
   color-scheme: light;
 

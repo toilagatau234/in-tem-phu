@@ -742,7 +742,10 @@ const MIME_TYPES = {
   '.zip': 'application/zip',
   '.exe': 'application/octet-stream',
   '.txt': 'text/plain; charset=utf-8',
-  '.bat': 'text/plain; charset=utf-8'
+  '.bat': 'text/plain; charset=utf-8',
+  '.ttf': 'font/ttf',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2'
 };
 
 // ==========================================================================
@@ -1016,8 +1019,12 @@ const server = http.createServer((req, res) => {
 
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+    const headers = { 'Content-Type': contentType };
+    if (['.ttf', '.woff', '.woff2', '.png', '.svg', '.ico'].includes(ext)) {
+      headers['Cache-Control'] = 'public, max-age=604800';
+    }
 
-    res.writeHead(200, { 'Content-Type': contentType });
+    res.writeHead(200, headers);
     fs.createReadStream(filePath).pipe(res);
   });
 });
