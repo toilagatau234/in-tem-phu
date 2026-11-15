@@ -22,7 +22,7 @@ process.on('unhandledRejection', (reason) => {
   console.error('⚠️ [Lỗi Promise đã được xử lý]:', reason);
 });
 
-const PORT = 3000;
+const PORT = parseInt(process.env.PORT, 10) || 3000;
 const ROOT_DIR = __dirname;
 
 // Dữ liệu mẫu tem chuẩn
@@ -588,7 +588,7 @@ function getInstalledPrinters(forceRefresh = false) {
     if (!Array.isArray(list)) list = [list];
 
     const virtualRegex = /(pdf|xps|onenote|fax)/i;
-    const rollRegex = /(xprinter|xp-|barcode|label|thermal|gprinter|hprt)/i;
+    const rollRegex = /(xprinter|xp-|ipos|barcode|label|thermal|gprinter|hprt)/i;
     const docRegex = /(brother|canon|hp|epson|pantum|ricoh|xerox|laserjet|lbp)/i;
 
     let rollPrinter = null;
@@ -911,11 +911,14 @@ const server = http.createServer((req, res) => {
 
   // 3. Endpoint thông tin server & máy in nhận diện
   if (req.url === '/api/info') {
+    const rawRemote = (req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : '').replace(/^::ffff:/, '');
+    const isServerHost = (rawRemote === '127.0.0.1' || rawRemote === '::1' || networkIPs.some(n => n.ip === rawRemote));
     res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
     res.end(JSON.stringify({
       primaryIp: primaryIP,
       networkIps: networkIPs,
       port: PORT,
+      isServerHost: isServerHost,
       activeReceivers: sseClients.length,
       printers: getInstalledPrinters()
     }));
@@ -1058,10 +1061,10 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`🖨️  Máy in tem cuộn phát hiện:     ${initP.rollPrinter}`);
   console.log(`📄 Máy in văn phòng A4 phát hiện:  ${initP.a4Printer} [${initP.brandA4}]`);
   console.log('----------------------------------------------------------------');
-  console.log(`💻 Trên máy tính này, mở trình duyệt:`);
+  console.log(`💻 Trên máy nhân viên (Server), mở trình duyệt:`);
   console.log(`   👉 http://localhost:${PORT}`);
   console.log('');
-  console.log(`📱 Trên điện thoại (bắt cùng Wi-Fi), mở trình duyệt gõ:`);
+  console.log(`🖥️  Trên máy quản lý & điện thoại (cùng Wi-Fi/LAN), mở trình duyệt gõ:`);
   console.log(`   👉 http://${primaryIP}:${PORT}`);
   console.log('================================================================');
   console.log('💡 Bấm Ctrl + C trong cửa sổ này để tắt máy chủ khi in xong.');

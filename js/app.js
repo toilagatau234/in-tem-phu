@@ -179,31 +179,49 @@
     }
   }
 
-  function applyDetectedPrinters(printers) {
+  function detectMobileClient() {
+    var ua = navigator.userAgent || '';
+    var isMobileUA = /Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua);
+    var isDesktopOS = /Windows NT|Macintosh|CrOS/i.test(ua) && !isMobileUA && !(/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+    return isMobileUA || (!isDesktopOS && window.innerWidth <= 899 && ('ontouchstart' in window));
+  }
+
+  function applyDetectedPrinters(printers, isServerHostFromApi, isMobileClient) {
     if (!printers) return;
     var isHttp = location.protocol.startsWith('http');
-    var isLocalPC = isHttp ? (location.hostname === 'localhost' || location.hostname === '127.0.0.1') : true;
+    var isServerPC = (typeof isServerHostFromApi === 'boolean')
+      ? isServerHostFromApi
+      : (isHttp ? (location.hostname === 'localhost' || location.hostname === '127.0.0.1') : true);
+    var isMobile = (typeof isMobileClient === 'boolean') ? isMobileClient : detectMobileClient();
 
-    if (isLocalPC) {
+    if (isServerPC) {
       if (printers.a4Printer) {
         state.a4PrinterName = printers.a4Printer;
         state.a4Brand = printers.brandA4 || (printers.hasBrother ? 'Brother' : 'Canon');
         localStorage.setItem('dtl_a4_printer_name', state.a4PrinterName);
         localStorage.setItem('dtl_a4_brand', state.a4Brand);
+        localStorage.setItem('dtl_a4_source', 'local_server');
       }
       // Nếu máy tính hiện tại KHÔNG có máy in tem cuộn Xprinter mà có máy in A4 (Brother/Canon)
       // Và người dùng chưa từng bấm chọn thủ công -> Tự động chuyển sang máy in A4!
       if (printers.hasRollPrinter === false && printers.a4Printer && !localStorage.getItem('dtl_user_manual_printer')) {
         setPrinter('canon');
       }
-    } else {
-      // Máy Client từ xa (ví dụ Máy Quản lý mở qua IP mạng LAN):
-      // Ưu tiên nhận diện máy in văn phòng Brother kết nối tại bàn quản lý nếu chưa lưu tùy chọn
-      if (!localStorage.getItem('dtl_a4_brand')) {
+    } else if (!isMobile) {
+      // Máy Client Desktop từ xa (ví dụ Máy Quản lý mở qua IP mạng LAN):
+      // Tuyệt đối không ghi đè bằng tên máy Canon từ server; in A4 luôn mở hộp thoại Chrome để in tại máy này (Brother).
+      if (localStorage.getItem('dtl_a4_source') !== 'remote_desktop') {
         state.a4Brand = 'Brother';
-        state.a4PrinterName = 'Brother (A4)';
-        localStorage.setItem('dtl_a4_brand', 'Brother');
-        localStorage.setItem('dtl_a4_printer_name', 'Brother (A4)');
+        state.a4PrinterName = 'Brother (A4 - Máy này)';
+        localStorage.setItem('dtl_a4_brand', state.a4Brand);
+        localStorage.setItem('dtl_a4_printer_name', state.a4PrinterName);
+        localStorage.setItem('dtl_a4_source', 'remote_desktop');
+      }
+    } else {
+      // Thiết bị di động gửi lệnh in A4 về server
+      if (printers.a4Printer) {
+        state.a4PrinterName = printers.a4Printer;
+        state.a4Brand = printers.brandA4 || (printers.hasBrother ? 'Brother' : 'Canon');
       }
     }
     updateA4PrinterUI();
@@ -214,7 +232,7 @@
   function setPrinter(printerType) {
     if (state.category === 'shipping-label') {
       if (printerType === 'xprinter') {
-        showToast('ℹ️ <b>Phiếu kiện chành hiện chỉ sử dụng giấy A4</b> (máy in ' + (state.a4Brand || 'Canon') + ').<br>Khổ cuộn nhiệt 80mm sẽ được kích hoạt khi công ty lắp máy in tem 80mm!', 4500);
+        showToast('ℹ️ <b>Phiếu kiện chành hiện chỉ sử dụng giấy A4</b> (máy in ' + (state.a4Brand || 'A4') + ').<br>Khổ cuộn 100mm (Xprinter) sẽ được kích hoạt khi công ty lắp thêm máy iPOS cho tem 58×40mm!', 4500);
       }
       printerType = 'canon';
     }
@@ -261,7 +279,7 @@
     $('btn-printer-xprinter').addEventListener('click', function () {
       localStorage.setItem('dtl_user_manual_printer', 'xprinter');
       if (state.category === 'shipping-label') {
-        showToast('ℹ️ <b>Phiếu kiện chành hiện chỉ sử dụng giấy A4</b> (máy in ' + (state.a4Brand || 'Canon') + ').<br>Khổ cuộn nhiệt 80mm sẽ được kích hoạt khi công ty lắp máy in tem 80mm!', 4500);
+        showToast('ℹ️ <b>Phiếu kiện chành hiện chỉ sử dụng giấy A4</b> (máy in ' + (state.a4Brand || 'A4') + ').<br>Khổ cuộn 100mm (Xprinter) sẽ được kích hoạt khi công ty lắp thêm máy iPOS cho tem 58×40mm!', 4500);
         return;
       }
       setPrinter('xprinter');
@@ -2150,13 +2168,20 @@
 
   /* ---------- Thiết lập kết nối Trạm In Nội Bộ (Mobile <-> PC) ---------- */
   function initNetworkPrintSync() {
-    updateA4PrinterUI();
-
     var isHttp = location.protocol.startsWith('http');
-    var isLocalPC = isHttp ? (location.hostname === 'localhost' || location.hostname === '127.0.0.1') : true;
-    var isMobileDevice = /Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || (window.innerWidth <= 899 && ('ontouchstart' in window));
-    window.__IS_REMOTE_MOBILE__ = isHttp && !isLocalPC && isMobileDevice;
-    window.__IS_REMOTE_DESKTOP__ = isHttp && !isLocalPC && !isMobileDevice;
+    var isLocalHostname = isHttp ? (location.hostname === 'localhost' || location.hostname === '127.0.0.1') : true;
+    var isMobileDevice = detectMobileClient();
+    window.__IS_REMOTE_MOBILE__ = isHttp && !isLocalHostname && isMobileDevice;
+    window.__IS_REMOTE_DESKTOP__ = isHttp && !isLocalHostname && !isMobileDevice;
+
+    if (window.__IS_REMOTE_DESKTOP__ && localStorage.getItem('dtl_a4_source') !== 'remote_desktop') {
+      state.a4Brand = 'Brother';
+      state.a4PrinterName = 'Brother (A4 - Máy này)';
+      localStorage.setItem('dtl_a4_brand', state.a4Brand);
+      localStorage.setItem('dtl_a4_printer_name', state.a4PrinterName);
+      localStorage.setItem('dtl_a4_source', 'remote_desktop');
+    }
+    updateA4PrinterUI();
 
     var infoUrl = isHttp ? '/api/info' : 'http://localhost:3000/api/info';
     fetch(infoUrl)
@@ -2167,18 +2192,22 @@
           window.__SERVER_AVAILABLE__ = true;
         }
 
-        // Tự động nhận diện và cập nhật máy in từ server
+        var isServerHost = (typeof info.isServerHost === 'boolean') ? info.isServerHost : isLocalHostname;
+        window.__IS_REMOTE_MOBILE__ = isHttp && !isServerHost && isMobileDevice;
+        window.__IS_REMOTE_DESKTOP__ = isHttp && !isServerHost && !isMobileDevice;
+
+        // Tự động nhận diện và cập nhật máy in phù hợp với vai trò máy (Server vs Máy quản lý vs Điện thoại)
         if (info.printers) {
-          applyDetectedPrinters(info.printers);
+          applyDetectedPrinters(info.printers, isServerHost, isMobileDevice);
         }
 
-        if (isLocalPC && isHttp) {
-          // Trên máy tính: hiển thị hướng dẫn kết nối điện thoại gọn ở Header góc trên
-          var headerSync = $('header-sync-container');
+        var headerSync = $('header-sync-container');
+        if (isServerHost && isHttp) {
+          // Trên máy nhân viên (Server): hiển thị link kết nối LAN cho máy quản lý & điện thoại
           if (headerSync && info.primaryIp) {
-            headerSync.innerHTML = '<div class="header-sync-badge no-print" title="Điện thoại cùng mạng Wi-Fi mở link này để in">' +
-              '<span class="sync-phone-icon">📱</span>' +
-              '<span class="sync-text">Điện thoại mở: <b>http://' + info.primaryIp + ':' + info.port + '</b></span>' +
+            headerSync.innerHTML = '<div class="header-sync-badge no-print" title="Máy quản lý và điện thoại cùng Wi-Fi/LAN mở link này để sử dụng">' +
+              '<span class="sync-phone-icon">🌐</span>' +
+              '<span class="sync-text">Máy khác &amp; ĐT mở: <b>http://' + info.primaryIp + ':' + info.port + '</b></span>' +
               '<span class="sync-status-dot">🟢 Sẵn sàng</span>' +
             '</div>';
           }
@@ -2217,7 +2246,13 @@
             };
           }
         } else {
-          // Trên điện thoại: cập nhật nút in theo máy in đang chọn
+          if (window.__IS_REMOTE_DESKTOP__ && headerSync) {
+            headerSync.innerHTML = '<div class="header-sync-badge no-print" title="In A4 dùng máy in tại máy tính này; in tem cuộn gửi về Xprinter qua mạng LAN">' +
+              '<span class="sync-phone-icon">🖥️</span>' +
+              '<span class="sync-text">Máy trạm • A4 in trực tiếp tại máy này</span>' +
+              '<span class="sync-status-dot">🟢 LAN</span>' +
+            '</div>';
+          }
           syncUI(false);
         }
       })
