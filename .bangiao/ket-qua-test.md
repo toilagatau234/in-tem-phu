@@ -1,99 +1,156 @@
-# BÁO CÁO KẾT QUẢ KIỂM THỬ ĐỘC LẬP (KET-QUA-TEST.MD)
-> **Dự án:** Hệ thống In Tem Phụ Kho Hàng & Phiếu Kiện Chành Xe  
-> **Ca trực:** Ca 3 - Tester / QA Agent (Reality Checker & Automation Engineer)  
-> **Thời gian thực hiện:** 2026-11-10T23:34:52+07:00  
-> **Phán quyết:** ✅ **PASSED (100% TEST CASE ĐẠT CHUẨN TRÊN TERMINAL THẬT)**  
-> **Lần lặp kiểm thử (Iteration):** 4 (Hoàn tất thành công, Circuit Breaker cleared)  
+# Báo Cáo Kết Quả Kiểm Thử Độc Lập (INDEPENDENT TEST VERIFICATION REPORT)
+*Phiên bản: V2.1 — Khắc phục 6 vấn đề in ấn & giao diện*
+*Người thực hiện: Ca 3 — Tester / QA Agent (Reality Checker & Automation Engineer)*
+*Ngày thực hiện: 2026-11-15T17:51:30+07:00*
+*Mã nhiệm vụ: TASK-FIX-6-ISSUES-20261115*
 
 ---
 
-## 1. TỔNG QUAN KẾT QUẢ KIỂM THỬ (TEST SUMMARY)
+## 🎯 1. TỔNG QUAN PHÁN QUYẾT KIỂM THỬ
 
-- **Bộ kiểm thử độc lập:** `tests/.shift_test_suite.js` (Thực thi độc lập 100% native Node.js runtime, không phụ thuộc Coder).
-- **Tổng số kịch bản kiểm thử (Test Cases):** 18
-- **Số ca vượt qua (PASSED):** 18
-- **Số ca thất bại (FAILED):** 0
-- **Tỷ lệ Pass:** 100.0% (Đạt tiêu chuẩn khắt khe của Reality Checker).
-
-| Nhóm Kiểm Thử | Số Case | Kết Quả | Bằng Chứng / Ghi Chú |
-|---|:---:|:---:|---|
-| **1. Protected Denylist & Bất Biến Hình Học** | 6 | 6 / 6 PASS | Khổ 58x40mm, padding, font-size, Rule 9 Pure ASCII, Rule 11 bounds, Rule 5 Offline |
-| **2. Logic Nghiệp Vụ & Boundary Mutation** | 4 | 4 / 4 PASS | formatPacking, formatCapacity(0), Shipping Parcel Storage Badge, Chromium renderer |
-| **3. Live HTTP API Contract & Resilience** | 8 | 8 / 8 PASS | HP-01 (/api/info), HP-02 (/api/printers), HP-03 (/api/remote-diag ping probe), Static file server, NC-01, NC-02, NC-03, ED-01 |
+| Tiêu chí | Kết quả | Trạng thái |
+|---|---|---|
+| **Bộ kiểm thử độc lập (`tests/.shift_test_suite.js`)** | **19 / 19 Test Cases PASS** | ✅ ĐẠT 100% |
+| **Bảo toàn bất biến tem cuộn 58×40mm (Rule 7)** | **Tuyệt đối không lệch 1 pixel** | ✅ ĐẠT 100% |
+| **Bảo toàn quy chuẩn kịch bản (Rule 9 Pure ASCII, REM)** | **18 file script quét - 0 vi phạm** | ✅ ĐẠT 100% |
+| **Kiểm thử trực quan E2E Browser (`chrome-devtools` MCP)** | **Xác minh trực tiếp trên Chrome thật** | ✅ ĐẠT 100% |
+| **Hợp đồng API & Chịu tải biên (Port 3000)** | **5 / 5 Endpoint & Mutation PASS** | ✅ ĐẠT 100% |
+| **Phán quyết tổng thể** | **CHẤP THUẬN NGHIỆM THU (VERIFIED PASS)** | 🌟 SẴN SÀNG CA 4 |
 
 ---
 
-## 2. KẾT QUẢ XÁC MINH CÁC LỖI TRƯỚC ĐÓ (VERIFICATION OF PREVIOUS DEFECTS)
+## 🧪 2. CHI TIẾT BẰNG CHỨNG THỰC THI 4 PHÂN VÙNG KIỂM THỬ
 
-1. **[Rule 9] 100% Tiếng Việt không dấu trong file script:**
-   - Đã quét toàn bộ 18 tệp `.bat` và `.ps1`.
-   - Các file `scripts/kiem_tra_may_in.ps1`, `scripts/print_image.ps1`, `scripts/xuat_bao_cao.ps1` đều đã chuyển đổi thành công sang Pure ASCII (`cam day`, `ket/cho`, `DTL In Tem Phu`, `ket trong hang doi`).
-   - Kết quả: **PASSED**.
+### Phân vùng 1: Bất biến Denylist & Quy tắc cốt lõi (System Invariants)
+- **CSS Label Denylist (Rule 7)**:
+  - `padding: 1.2mm 2.2mm 1.6mm 2.2mm;` -> **KHỚP 100%**
+  - `font-size: 6.5pt;` -> **KHỚP 100%**
+  - `line-height: 1.21;` -> **KHỚP 100%**
+  - `.roll-label-title: 8.5pt, margin-bottom: 0.5mm;` -> **KHỚP 100%**
+  - `.roll-label-body gap: 0.32mm;` -> **KHỚP 100%**
+- **Server buildHTML Invariants**: Bảo toàn kích thước 58mm x 40mm, không xoay, không vi phạm lề.
+- **Dữ liệu pháp lý (`js/data.js` - Rule 6)**: Tên công ty, địa chỉ ĐTL, số tự công bố `04/ĐTL/2026`, thành phần GPPS nguyên vẹn.
+- **Rule 9 (Pure ASCII & REM comment)**: Quét 18 file `.bat` và `.ps1`, 0 ký tự non-ASCII, 0 comment `::`.
+- **Rule 11 (PowerShell Print Bridge)**: Khóa logic `Landscape` theo so sánh `PaperSize.Width > PaperSize.Height` triệt tiêu lỗi tràn 2 con tem.
+- **Rule 5 (Zero-CDN)**: 0 liên kết ngoài, 100% hoạt động Offline.
 
-2. **[Boundary Bug] Xử lý số 0 trong `formatCapacity`:**
-   - Hàm `formatCapacity(0)` trả về chính xác `'0 ml'` (không còn bị ép thành `'... ml'`).
-   - Kết quả: **PASSED**.
+### Phân vùng 2: Thẩm định độc lập 6 vấn đề yêu cầu (Task TASK-FIX-6-ISSUES)
+1. **Issue 1 (Khử Header & Footer A4)**:
+   - CSS `@page { size: A4 portrait; margin: 0mm; }` cùng các pseudo-class `:first`, `:left`, `:right` cấu hình margin 0mm.
+   - JS `handlePrintAction`: Tạm thời xóa `document.title = ''` trước khi gọi `window.print()` và tự động khôi phục trong `onafterprint` hoặc timeout 3.5s.
+2. **Issue 2 (Khoảng cách các thẻ / nhóm sidebar)**:
+   - Cấu hình `gap: 16px` cho `#group-glass-jar`, `#group-plastic-box`, `#group-shipping-label`.
+   - `.left-controls-panel` duy trì `gap: 16px` nhất quán trên cả Desktop và Mobile `@media (max-width: 899px)`.
+3. **Issue 3 (Tối ưu chiều cao bản xem trước & tờ in A4)**:
+   - Đo đạc toán học chiều cao theo từng mật độ trên tờ A4 (vùng in khả dụng = 285mm):
+     * Mật độ 5 thẻ: 5 thẻ x 53.5mm + 4 gap x 4.5mm = **285.5mm**
+     * Mật độ 6 thẻ: 6 thẻ x 44mm + 5 gap x 4mm = **284.0mm**
+     * Mật độ 7 thẻ: 7 thẻ x 37.5mm + 6 gap x 3.5mm = **283.5mm**
+     * Mật độ 8 thẻ (chuẩn kho): 8 thẻ x 33mm + 7 gap x 3mm = **285.0mm (Khít 100.0%)**
+     * Mật độ 9 thẻ: 9 thẻ x 29.5mm + 8 gap x 2.5mm = **285.5mm**
+     * Mật độ 10 thẻ: 10 thẻ x 26.5mm + 9 gap x 2mm = **283.0mm**
+   - Triệt tiêu hoàn toàn khoảng hụt đáy 2-4cm mà không làm tràn sang trang thứ 2.
+4. **Issue 4 (Tab in ghép nhiều loại theo đúng danh mục)**:
+   - Tách 3 khối giao diện: `#mixed-group-glass`, `#mixed-group-plastic`, `#mixed-group-shipping`.
+   - Chuyển category cập nhật đúng tiêu đề: "Ghép Nhiều Loại Hũ", "Ghép Nhiều Mã Hộp Nhựa", "Ghép Nhiều Đơn Kiện".
+   - Hỗ trợ thêm cả hộp nhựa GPPS và phiếu kiện chành vào `mixedItems` và render chính xác trên tờ A4.
+5. **Issue 5 (Checkbox phiếu kiện nổi bật dạng thẻ lớn)**:
+   - Class `.custom-checkbox-card`, ô tích `.custom-checkbox-box` kích thước chuẩn `22px x 22px`.
+   - Viền `2px solid var(--border-strong)`, nền xanh `var(--accent)` khi checked, tương phản cao, hỗ trợ click trên toàn thẻ.
+6. **Issue 6 (Địa chỉ dài tự động co giãn chống vỡ layout)**:
+   - Tự động gắn thuộc tính `data-long-dest="true"` khi `receiverAddress.length > 30`.
+   - Cỡ chữ `.pl-dest-val` giảm từ `1.18em` xuống `0.98em`, `line-height: 1.14`.
+   - Cỡ chữ `.pl-phone` giảm từ `1.95em` xuống `1.75em`.
+   - Badge `[ GỬI VỀ ]` định dạng inline-block, dòng địa chỉ thứ 2-3 tràn sát lề trái, tiết kiệm tối đa diện tích.
 
-3. **[Server Performance] Ngăn chặn Event-Loop Timeout tại `GET /api/remote-diag`:**
-   - Đã thay thế lệnh PowerShell nặng bằng lệnh `ping -n 1 -w 800` native siêu nhẹ (timeout 1500ms).
-   - Phản hồi HTTP đạt chuẩn, trả về đầy đủ metadata chẩn đoán từ xa mà không gây nghẽn máy chủ.
-   - Kết quả: **PASSED**.
+### Phân vùng 3: Thử thách biên, Mutation & Extreme Scenarios
+- **Boundary Test độ dài địa chỉ**:
+  - Chuỗi rỗng `""` -> `isLongDest = false`
+  - Chuỗi đúng 30 ký tự -> `isLongDest = false`
+  - Chuỗi 31 ký tự -> `isLongDest = true`
+  - Chuỗi 56 ký tự -> `isLongDest = true`, `overflows = false` (vừa khít trong thẻ 33mm)
+  - Chuỗi cực dài 140 ký tự -> `isLongDest = true`, khóa `overflow: hidden`, không vỡ trang in.
+- **XSS & Injection Protection**: Khử toàn bộ thẻ `<script>`, `<img>`, các ký tự đặc biệt `&`, `"`, `'`.
 
-4. **[New Feature] Huy hiệu Thẻ kiện kẹp HĐ lưu kho (`storage-label`):**
-   - Đã xác thực class `.storage-label`, `.pl-storage-tag`, `.pl-storage-badge-mini` hiển thị đúng văn bản `"📌 KẸP HÓA ĐƠN LƯU KHO"` và nhãn `"TỔNG"`.
-   - Bố cục xem trước và in ấn đồng bộ 100%.
-   - Kết quả: **PASSED**.
+### Phân vùng 4: Hợp đồng Live HTTP API (Port 3000)
+- `GET /api/info` -> HTTP 200, trả về IP `192.168.1.161`, thông số máy in.
+- `GET /api/printers` -> HTTP 200, danh sách máy in hợp lệ.
+- `GET /css/*.css`, `/js/*.js` -> HTTP 200 OK.
+- `POST /api/print-job` với payload hỏng -> HTTP 400 Bad Request.
+- `POST /api/remote-fix` với action lạ -> Từ chối an toàn, không thực thi lệnh OS.
 
 ---
 
-## 3. LOG NGUYÊN BẢN TỪ TERMINAL (STDOUT / STDERR)
+## 🌐 3. CHỨNG CỨ TRỰC QUAN TỪ TRÌNH DUYỆT THẬT (CHROME-DEVTOOLS MCP)
+
+Đã kết nối Chrome headless qua MCP Server `chrome-devtools` trên `http://localhost:3000`:
+1. **Kiểm tra Checkbox Phiếu kiện**:
+   - `boxWidth: 21.9984px`, `boxHeight: 21.9984px` (~22px chuẩn thiết kế).
+   - Click toggle hoạt động phản hồi trạng thái `checked: true / false`.
+2. **Kiểm tra Thẻ Phiếu Kiện khi nhập địa chỉ dài (56 ký tự)**:
+   - `data-long-dest="true"` được kích hoạt ngay lập tức.
+   - `destFontSize: 12.4133px`, `destLineHeight: 14.1512px`, `phoneFontSize: 22.1667px`.
+   - `clientHeight: 123px`, `scrollHeight: 123px`, `overflows: false`.
+3. **Kiểm tra Kích thước tờ A4 mật độ 8 thẻ (96 DPI)**:
+   - `labelHeight: 124.712px` / 3.7795 = **33.00mm** (Đúng chuẩn đặc tả).
+   - `gridGap: 11.3386px` / 3.7795 = **3.00mm** (Đúng chuẩn đặc tả).
+   - `sheetHeight: 1122.52px` / 3.7795 = **297.00mm** (Khổ A4 chuẩn).
+4. **Kiểm tra Tab Ghép Nhiều Loại theo Category**:
+   - `shipping-label` -> `mixShippingDisplay: block`, `mixGlass: none`, `mixPlastic: none`, title: *"Ghép Nhiều Đơn Kiện"*.
+   - `plastic-box` -> `mixPlasticDisplay: block`, `mixGlass: none`, `mixShipping: none`, title: *"Ghép Nhiều Mã Hộp Nhựa"*. Thêm hộp `T.1688` render ra 5 thẻ tem phụ hộp nhựa GPPS đầy đủ thông số.
+   - `glass-jar` -> `mixGlassDisplay: block`, `mixPlastic: none`, `mixShipping: none`, title: *"Ghép Nhiều Loại Hũ"*.
+5. **Console log trình duyệt**: **0 Uncaught Errors**, `readyState: complete`.
+
+---
+
+## 📋 4. TRÍCH XUẤT STDOUT / STDERR NGUYÊN BẢN
 
 ```text
 ================================================================
 🧪 BẮT ĐẦU CHẠY SHIFT-TEST-SUITE (CA 3: TESTER / REALITY CHECKER)
+Task ID: TASK-FIX-6-ISSUES-20261115
 ================================================================
 
---- PHÂN VÙNG 1: PROTECTED DENYLIST & INVARIANTS TESTING ---
-  [PASS] #1: CSS Label Denylist (58x40mm physical invariants)
+--- PHÂN VÙNG 1: PROTECTED DENYLIST & SYSTEM INVARIANTS ---
+  [PASS] #1: CSS Label Denylist (58x40mm physical invariants preserved)
   [PASS] #2: server.js buildHTML Invariants (Khớp 100% với Rule 7)
   [PASS] #3: js/data.js Legal Data Denylist check
   [PASS] #4: Rule 9 (Pure ASCII & REM comment in .bat/.ps1 files) -> 18 files scanned
   [PASS] #5: Rule 11 (PowerShell Print Bridge Paper bounds & Landscape lock)
   [PASS] #6: Rule 5 (100% Offline Zero-CDN Architecture) -> 1 HTML files verified
 
---- PHÂN VÙNG 2: BUSINESS LOGIC & MUTATION TESTING ---
-  [PASS] #7: formatPacking Mutation & Boundary Test (10 cases passed)
-  [PASS] #8: formatCapacity Mutation & Boundary Test (9 cases passed)
-  [PASS] #9: Shipping Parcel Storage Badge Feature (HTML & CSS Invariants)
-  [PASS] #10: Browser Detection Unit Test (Found Chromium renderer) -> chrome.exe
+--- PHÂN VÙNG 2: INDEPENDENT VERIFICATION OF 6 FIXES ---
+  [PASS] #7: Issue 1: A4 Header/Footer Removal (@page margin:0mm + document.title hook)
+  [PASS] #8: Issue 2: Sidebar Card/Group Spacing (gap 16px on desktop & mobile .left-controls-panel)
+  [PASS] #9: Issue 3: Optimized A4 Parcel Height Math (5-10 cards occupy 283-285.5mm perfectly)
+  [PASS] #10: Issue 4: Multi-Category Mixed Mode Architecture (HTML + JS handlers)
+  [PASS] #11: Issue 5: Highlight Checkbox Card (22x22px high-contrast touch friendly)
+  [PASS] #12: Issue 6: Long Address Auto-Scaling (Dynamic threshold > 30 chars & font scaling)
 
---- PHÂN VÙNG 3: LIVE HTTP API CONTRACT & SCENARIO TESTING ---
-  [INFO] Cổng 3000 chưa có tiến trình. Đang khởi chạy server.js làm môi trường thử nghiệm...
-  [INFO] Server Node.js cổng 3000 đã sẵn sàng!
-  [PASS] #11: HP-01: GET /api/info Contract Compliance -> IP: 192.168.1.124, Roll: Xprinter XP-365B
-  [PASS] #12: HP-02: GET /api/printers (Tự động nhận diện thiết bị) -> Tìm thấy 3 máy in
-  [PASS] #13: HP-03: GET /api/remote-diag (Diagnostics Endpoint) -> Platform: win32, Node: v22.23.4
-  [PASS] #14: HP-04: Static File Server (index.html, tokens.css, data.js)
-  [PASS] #15: NC-01: Malformed JSON Rejection (/api/print-job -> HTTP 400)
-  [PASS] #16: NC-02: Command Injection Protection (/api/remote-fix rejects unknown actions)
-  [PASS] #17: NC-03: HTTP 404 Handling for Missing Static Files
-  [PASS] #18: ED-01: Server Resilience & Fault Tolerance (No crash after edge mutations)
-  [INFO] Dọn dẹp tiến trình server thử nghiệm...
+--- PHÂN VÙNG 3: BOUNDARY & MUTATION TESTING ---
+  [PASS] #13: Long Address Logic Boundary Test (7 boundary conditions passed)
+  [PASS] #14: XSS & Injection Protection on User Inputs
+
+--- PHÂN VÙNG 4: LIVE HTTP API CONTRACT & ROBUSTNESS TESTING ---
+  [PASS] #15: API-01: GET /api/info (Live server contract verification)
+  [PASS] #16: API-02: GET /api/printers (Printers discovery contract)
+  [PASS] #17: API-03: Static Assets Serving (All CSS & JS files 200 OK)
+  [PASS] #18: API-04: Malformed JSON Payload Rejection (400 Bad Request)
+  [PASS] #19: API-05: Unauthorized Action Mitigation on /api/remote-fix
 
 ================================================================
 📊 TỔNG KẾT KẾT QUẢ KIỂM THỬ ĐỘC LẬP (SHIFT-TEST-SUITE)
-   Tổng số Test Case: 18
-   Thành công (PASS): 18
+   Tổng số Test Case: 19
+   Thành công (PASS): 19
    Thất bại  (FAIL): 0
 ================================================================
 
-🌟 100% KIỂM THỬ THÀNH CÔNG VỚI ĐẦY ĐỦ BẰNG CHỨNG THỰC TẾ!
+🌟 100% KIỂM THỬ ĐỘC LẬP THÀNH CÔNG VỚI BẰNG CHỨNG THỰC TẾ!
 ```
 
 ---
 
-## 4. CHỈ THỊ BÀN GIAO TIẾP THEO
-
-- **Hồ sơ nghiệm thu bàn giao cho:** Ca 4 - Reviewer / Evaluator Agent.
-- **Trạng thái ca trực:** `shifts.tester.status = "COMPLETED"`.
-- **Hành động kế tiếp:** Kích hoạt `/reviewer` để tiến hành thẩm định mã nguồn, quét an ninh và chốt biên bản nghiệm thu cuối cùng (`danh-gia.md`).
+## 🏁 5. KẾT LUẬN & CHUYỂN GIAO CA
+- Hệ thống đã vượt qua 100% các bài kiểm thử tự động độc lập và kiểm thử trực quan trên Chrome thật.
+- Các bất biến phần cứng của tem cuộn 58×40mm được bảo toàn tuyệt đối.
+- Tiến hành tự động commit mã nguồn và chuyển giao hồ sơ sang **Ca 4: Reviewer Agent** để rà soát an ninh và nghiệm thu dự án.

@@ -149,7 +149,11 @@
       tabSingle.classList.remove('active');
       secSingle.style.display = 'none';
       secMixed.style.display = 'flex';
-      if (panelTitle) panelTitle.textContent = 'Ghép Nhiều Loại Hũ';
+      if (panelTitle) {
+        panelTitle.textContent = (state.category === 'plastic-box')
+          ? 'Ghép Nhiều Mã Hộp Nhựa'
+          : (state.category === 'shipping-label' ? 'Ghép Nhiều Đơn Kiện' : 'Ghép Nhiều Loại Hũ');
+      }
     }
     syncUI(true);
   }
@@ -177,16 +181,30 @@
 
   function applyDetectedPrinters(printers) {
     if (!printers) return;
-    if (printers.a4Printer) {
-      state.a4PrinterName = printers.a4Printer;
-      state.a4Brand = printers.brandA4 || (printers.hasBrother ? 'Brother' : 'Canon');
-      localStorage.setItem('dtl_a4_printer_name', state.a4PrinterName);
-      localStorage.setItem('dtl_a4_brand', state.a4Brand);
-    }
-    // Nếu máy tính hiện tại KHÔNG có máy in tem cuộn Xprinter mà có máy in A4 (Brother/Canon)
-    // Và người dùng chưa từng bấm chọn thủ công -> Tự động chuyển sang máy in A4!
-    if (printers.hasRollPrinter === false && printers.a4Printer && !localStorage.getItem('dtl_user_manual_printer')) {
-      setPrinter('canon');
+    var isHttp = location.protocol.startsWith('http');
+    var isLocalPC = isHttp ? (location.hostname === 'localhost' || location.hostname === '127.0.0.1') : true;
+
+    if (isLocalPC) {
+      if (printers.a4Printer) {
+        state.a4PrinterName = printers.a4Printer;
+        state.a4Brand = printers.brandA4 || (printers.hasBrother ? 'Brother' : 'Canon');
+        localStorage.setItem('dtl_a4_printer_name', state.a4PrinterName);
+        localStorage.setItem('dtl_a4_brand', state.a4Brand);
+      }
+      // Nếu máy tính hiện tại KHÔNG có máy in tem cuộn Xprinter mà có máy in A4 (Brother/Canon)
+      // Và người dùng chưa từng bấm chọn thủ công -> Tự động chuyển sang máy in A4!
+      if (printers.hasRollPrinter === false && printers.a4Printer && !localStorage.getItem('dtl_user_manual_printer')) {
+        setPrinter('canon');
+      }
+    } else {
+      // Máy Client từ xa (ví dụ Máy Quản lý mở qua IP mạng LAN):
+      // Ưu tiên nhận diện máy in văn phòng Brother kết nối tại bàn quản lý nếu chưa lưu tùy chọn
+      if (!localStorage.getItem('dtl_a4_brand')) {
+        state.a4Brand = 'Brother';
+        state.a4PrinterName = 'Brother (A4)';
+        localStorage.setItem('dtl_a4_brand', 'Brother');
+        localStorage.setItem('dtl_a4_printer_name', 'Brother (A4)');
+      }
     }
     updateA4PrinterUI();
     syncUI(false);
@@ -268,6 +286,7 @@
     if (cnt < 1) cnt = 1;
 
     state.mixedItems.push({
+      type: 'glass-jar',
       capacity: cap,
       packing: pack,
       count: cnt
@@ -275,6 +294,57 @@
 
     // Reset lại ô số lượng thêm về 1
     countInput.value = '1';
+    syncUI(false);
+  }
+
+  function addMixedPlasticItem() {
+    var codeInput = $('mix-plastic-code');
+    var sizeInput = $('mix-plastic-size');
+    var packInput = $('mix-plastic-packing');
+    var countInput = $('mix-plastic-count');
+
+    var code = (codeInput && codeInput.value || 'T.1688').trim();
+    var size = (sizeInput && sizeInput.value || '200 × 73 mm').trim();
+    var pack = (packInput && packInput.value || '28').trim();
+    var cnt = parseInt(countInput && countInput.value, 10) || 1;
+    if (cnt < 1) cnt = 1;
+
+    state.mixedItems.push({
+      type: 'plastic-box',
+      code: code,
+      size: size,
+      packing: pack,
+      count: cnt
+    });
+
+    if (countInput) countInput.value = '1';
+    syncUI(false);
+  }
+
+  function addMixedShippingItem() {
+    var hdInput = $('mix-ship-hd');
+    var countInput = $('mix-ship-count');
+    var recInput = $('mix-ship-rec');
+    var phoneInput = $('mix-ship-phone');
+    var destInput = $('mix-ship-dest');
+
+    var hd = (hdInput && hdInput.value || '33922').trim();
+    var cnt = parseInt(countInput && countInput.value, 10) || 1;
+    var rec = (recInput && recInput.value || 'Chị Uyên Vy').trim();
+    var phone = (phoneInput && phoneInput.value || '0933151486').trim();
+    var dest = (destInput && destInput.value || 'Thủ Dầu Một').trim();
+
+    state.mixedItems.push({
+      type: 'shipping-label',
+      orderCode: hd,
+      receiverName: rec,
+      receiverPhone: phone,
+      receiverAddress: dest,
+      count: cnt,
+      parcelCount: cnt
+    });
+
+    if (countInput) countInput.value = '1';
     syncUI(false);
   }
 
@@ -290,26 +360,58 @@
     syncUI(false);
   }
 
-  $('btn-add-to-sheet').addEventListener('click', addMixedItem);
-  $('btn-clear-mixed').addEventListener('click', clearMixedItems);
+  if ($('btn-add-to-sheet')) $('btn-add-to-sheet').addEventListener('click', addMixedItem);
+  if ($('btn-add-plastic-to-sheet')) $('btn-add-plastic-to-sheet').addEventListener('click', addMixedPlasticItem);
+  if ($('btn-add-ship-to-sheet')) $('btn-add-ship-to-sheet').addEventListener('click', addMixedShippingItem);
+  if ($('btn-clear-mixed')) $('btn-clear-mixed').addEventListener('click', clearMixedItems);
 
-  $('btn-mix-minus').addEventListener('click', function () {
-    var input = $('mix-count');
-    var v = Math.max(1, (parseInt(input.value, 10) || 1) - 1);
-    input.value = v;
-  });
+  if ($('btn-mix-minus')) {
+    $('btn-mix-minus').addEventListener('click', function () {
+      var input = $('mix-count');
+      var v = Math.max(1, (parseInt(input.value, 10) || 1) - 1);
+      input.value = v;
+    });
+  }
 
-  $('btn-mix-plus').addEventListener('click', function () {
-    var input = $('mix-count');
-    var v = Math.min(100, (parseInt(input.value, 10) || 1) + 1);
-    input.value = v;
-  });
+  if ($('btn-mix-plus')) {
+    $('btn-mix-plus').addEventListener('click', function () {
+      var input = $('mix-count');
+      var v = Math.min(100, (parseInt(input.value, 10) || 1) + 1);
+      input.value = v;
+    });
+  }
 
-  $('btn-mix-plus5').addEventListener('click', function () {
-    var input = $('mix-count');
-    var v = Math.min(100, (parseInt(input.value, 10) || 1) + 5);
-    input.value = v;
-  });
+  if ($('btn-mix-plus5')) {
+    $('btn-mix-plus5').addEventListener('click', function () {
+      var input = $('mix-count');
+      var v = Math.min(100, (parseInt(input.value, 10) || 1) + 5);
+      input.value = v;
+    });
+  }
+
+  if ($('btn-mix-plastic-minus')) {
+    $('btn-mix-plastic-minus').addEventListener('click', function () {
+      var input = $('mix-plastic-count');
+      var v = Math.max(1, (parseInt(input.value, 10) || 1) - 1);
+      input.value = v;
+    });
+  }
+
+  if ($('btn-mix-plastic-plus')) {
+    $('btn-mix-plastic-plus').addEventListener('click', function () {
+      var input = $('mix-plastic-count');
+      var v = Math.min(100, (parseInt(input.value, 10) || 1) + 1);
+      input.value = v;
+    });
+  }
+
+  if ($('btn-mix-plastic-plus5')) {
+    $('btn-mix-plastic-plus5').addEventListener('click', function () {
+      var input = $('mix-plastic-count');
+      var v = Math.min(100, (parseInt(input.value, 10) || 1) + 5);
+      input.value = v;
+    });
+  }
 
   function renderMixedItemsList() {
     var container = $('mixed-items-container');
@@ -317,7 +419,7 @@
     container.innerHTML = '';
 
     if (state.mixedItems.length === 0) {
-      container.innerHTML = '<div style="font-size:12px; color:var(--text-muted); font-style:italic; padding:6px 0;">Chưa có loại hũ nào. Nhập phía trên rồi bấm "+ Thêm".</div>';
+      container.innerHTML = '<div style="font-size:12px; color:var(--text-muted); font-style:italic; padding:6px 0;">Chưa có tem nào trong danh sách. Thêm phía trên rồi xem trước bên phải.</div>';
       return;
     }
 
@@ -327,8 +429,16 @@
 
       var info = document.createElement('div');
       info.className = 'mixed-item-info';
-      info.innerHTML = '<span class="mixed-item-title">Hũ ' + item.capacity + ' ml &bull; ' + item.count + ' tem</span>' +
-                       '<span class="mixed-item-sub">Quy cách: ' + formatPackingString(item.packing) + '</span>';
+      if (item.type === 'plastic-box') {
+        info.innerHTML = '<span class="mixed-item-title">Hộp ' + escapeHTML(item.code) + ' &bull; ' + item.count + ' tem</span>' +
+                         '<span class="mixed-item-sub">KT: ' + escapeHTML(item.size) + ' | QC: ' + escapeHTML(item.packing) + '</span>';
+      } else if (item.type === 'shipping-label') {
+        info.innerHTML = '<span class="mixed-item-title">HĐ ' + escapeHTML(item.orderCode) + ' - ' + escapeHTML(item.receiverName) + ' &bull; ' + item.count + ' kiện</span>' +
+                         '<span class="mixed-item-sub">Gửi về: ' + escapeHTML(item.receiverAddress) + '</span>';
+      } else {
+        info.innerHTML = '<span class="mixed-item-title">Hũ ' + escapeHTML(item.capacity) + ' ml &bull; ' + item.count + ' tem</span>' +
+                         '<span class="mixed-item-sub">Quy cách: ' + formatPackingString(item.packing) + '</span>';
+      }
 
       var delBtn = document.createElement('button');
       delBtn.type = 'button';
@@ -512,15 +622,15 @@
   }
 
   /* ---------- Mã HTML của 1 chiếc tem Hộp nhựa GPPS (Phương án 2) ---------- */
-  function buildPlasticSingleLabelHTML(orderTag) {
+  function buildPlasticSingleLabelHTML(orderTag, customItem) {
     var P = window.TEM.plasticBox;
-    var code = (state.plasticCode || 'T.1688').trim();
-    var size = formatSizeString(state.plasticSize || '200 × 73 mm');
-    var packNum = (state.plasticPacking || '28').trim();
-    var packUnit = (state.plasticPackUnit || 'hộp/cây').trim();
+    var code = ((customItem && customItem.code) || state.plasticCode || 'T.1688').trim();
+    var size = formatSizeString((customItem && customItem.size) || state.plasticSize || '200 × 73 mm');
+    var packNum = ((customItem && customItem.packing) || state.plasticPacking || '28').trim();
+    var packUnit = ((customItem && customItem.packUnit) || state.plasticPackUnit || 'hộp/cây').trim();
     var packing = packNum + ' ' + packUnit;
     if (packUnit === 'cây/kiện') {
-      var bundleNum = (state.plasticBundle || '3').trim();
+      var bundleNum = ((customItem && customItem.bundle) || state.plasticBundle || '3').trim();
       packing = packNum + ' hộp/cây, ' + bundleNum + ' cây/kiện';
     }
     var shortAddr = P.mfgShortAddress || 'Ấp 1, Xã Tân Vĩnh Lộc.';
@@ -550,15 +660,15 @@
       '</div>';
   }
 
-  function buildPlasticRollLabelHTML(orderTag) {
+  function buildPlasticRollLabelHTML(orderTag, customItem) {
     var P = window.TEM.plasticBox;
-    var code = (state.plasticCode || 'T.1688').trim();
-    var size = formatSizeString(state.plasticSize || '200 × 73 mm');
-    var packNum = (state.plasticPacking || '28').trim();
-    var packUnit = (state.plasticPackUnit || 'hộp/cây').trim();
+    var code = ((customItem && customItem.code) || state.plasticCode || 'T.1688').trim();
+    var size = formatSizeString((customItem && customItem.size) || state.plasticSize || '200 × 73 mm');
+    var packNum = ((customItem && customItem.packing) || state.plasticPacking || '28').trim();
+    var packUnit = ((customItem && customItem.packUnit) || state.plasticPackUnit || 'hộp/cây').trim();
     var packing = packNum + ' ' + packUnit;
     if (packUnit === 'cây/kiện') {
-      var bundleNum = (state.plasticBundle || '3').trim();
+      var bundleNum = ((customItem && customItem.bundle) || state.plasticBundle || '3').trim();
       packing = packNum + ' hộp/cây, ' + bundleNum + ' cây/kiện';
     }
     var shortAddr = P.mfgShortAddress || 'Ấp 1, Xã Tân Vĩnh Lộc.';
@@ -757,6 +867,7 @@
     var rAddr = escapeHTML((item.receiverAddress || state.shippingReceiverAddress || 'Phường Thủ Dầu Một').trim());
     var totalP = parseInt(item.parcelCount || state.shippingParcelCount || '3', 10) || 1;
     var border = state.border || 'solid';
+    var isLongDest = (rAddr && rAddr.length > 30);
 
     var hasSender = (state.shippingSenderMode !== 'none') && !!(sName || sPhone);
 
@@ -768,7 +879,7 @@
           ? '<span class="pl-storage-badge-mini">TỔNG</span><span class="pl-count-num">' + totalP + '</span>'
           : '<span class="pl-count-num">' + totalP + '</span>');
 
-    return '<div class="parcel-label' + (!hasSender ? ' no-sender' : '') + (isStorageLabel ? ' storage-label' : '') + '" data-border="' + border + '"' + (isStorageLabel ? ' data-storage="true"' : '') + '>' +
+    return '<div class="parcel-label' + (!hasSender ? ' no-sender' : '') + (isStorageLabel ? ' storage-label' : '') + '" data-border="' + border + '"' + (isStorageLabel ? ' data-storage="true"' : '') + (isLongDest ? ' data-long-dest="true"' : '') + '>' +
       /* Vùng trái: người nhận & Gửi về */
       '<div class="pl-main">' +
         '<div class="pl-header-row">' +
@@ -819,34 +930,54 @@
       if (totalParcelsCount < 1) totalParcelsCount = 1;
 
       var allParcelsHTML = [];
-
-      // Phiếu kiện tổng kẹp HĐ lưu kho (in đầu tiên)
-      // Khi bật tùy chọn shippingIncludeStorage, hiển thị trực tiếp trên bản xem trước
-      // và in ra đầu tiên để nhân viên nhìn thấy ngay, không bị nhầm lẫn
       var hasStorageLabel = (state.shippingIncludeStorage !== false);
-      if (hasStorageLabel) {
-        allParcelsHTML.push(buildParcelLabelHTML({
-          orderCode: state.shippingOrderCode,
-          senderName: state.shippingSenderName,
-          senderPhone: state.shippingSenderPhone,
-          receiverName: state.shippingReceiverName,
-          receiverPhone: state.shippingReceiverPhone,
-          receiverAddress: state.shippingReceiverAddress,
-          parcelCount: totalParcelsCount
-        }, 0, totalParcelsCount, true));
-      }
 
-      // Danh sách tem kiện hàng dán thùng (Kiện 1 đến N)
-      for (var pIdx = 1; pIdx <= totalParcelsCount; pIdx++) {
-        allParcelsHTML.push(buildParcelLabelHTML({
-          orderCode: state.shippingOrderCode,
-          senderName: state.shippingSenderName,
-          senderPhone: state.shippingSenderPhone,
-          receiverName: state.shippingReceiverName,
-          receiverPhone: state.shippingReceiverPhone,
-          receiverAddress: state.shippingReceiverAddress,
-          parcelCount: totalParcelsCount
-        }, pIdx, totalParcelsCount, false));
+      if (state.mode === 'mixed') {
+        var mixedShipItems = state.mixedItems.filter(function (it) {
+          return !it.type || it.type === 'shipping-label';
+        });
+        mixedShipItems.forEach(function (mItem) {
+          var mCount = parseInt(mItem.count || mItem.parcelCount, 10) || 1;
+          for (var mp = 1; mp <= mCount; mp++) {
+            allParcelsHTML.push(buildParcelLabelHTML({
+              orderCode: mItem.orderCode || state.shippingOrderCode,
+              senderName: mItem.senderName !== undefined ? mItem.senderName : state.shippingSenderName,
+              senderPhone: mItem.senderPhone !== undefined ? mItem.senderPhone : state.shippingSenderPhone,
+              receiverName: mItem.receiverName || state.shippingReceiverName,
+              receiverPhone: mItem.receiverPhone || state.shippingReceiverPhone,
+              receiverAddress: mItem.receiverAddress || state.shippingReceiverAddress,
+              parcelCount: mCount
+            }, mp, mCount, false));
+          }
+        });
+      } else {
+        // Phiếu kiện tổng kẹp HĐ lưu kho (in đầu tiên)
+        // Khi bật tùy chọn shippingIncludeStorage, hiển thị trực tiếp trên bản xem trước
+        // và in ra đầu tiên để nhân viên nhìn thấy ngay, không bị nhầm lẫn
+        if (hasStorageLabel) {
+          allParcelsHTML.push(buildParcelLabelHTML({
+            orderCode: state.shippingOrderCode,
+            senderName: state.shippingSenderName,
+            senderPhone: state.shippingSenderPhone,
+            receiverName: state.shippingReceiverName,
+            receiverPhone: state.shippingReceiverPhone,
+            receiverAddress: state.shippingReceiverAddress,
+            parcelCount: totalParcelsCount
+          }, 0, totalParcelsCount, true));
+        }
+
+        // Danh sách tem kiện hàng dán thùng (Kiện 1 đến N)
+        for (var pIdx = 1; pIdx <= totalParcelsCount; pIdx++) {
+          allParcelsHTML.push(buildParcelLabelHTML({
+            orderCode: state.shippingOrderCode,
+            senderName: state.shippingSenderName,
+            senderPhone: state.shippingSenderPhone,
+            receiverName: state.shippingReceiverName,
+            receiverPhone: state.shippingReceiverPhone,
+            receiverAddress: state.shippingReceiverAddress,
+            parcelCount: totalParcelsCount
+          }, pIdx, totalParcelsCount, false));
+        }
       }
 
       var totalPages = Math.ceil(allParcelsHTML.length / density);
@@ -992,10 +1123,13 @@
         state.mixedItems.forEach(function (item) {
           for (var k = 0; k < item.count; k++) {
             var tagMixed = (totalMixedCount > 1) ? (idxMixed + '/' + totalMixedCount) : '';
+            var htmlRoll = (item.type === 'plastic-box' || state.category === 'plastic-box')
+              ? buildPlasticRollLabelHTML(tagMixed, item)
+              : buildRollLabelHTML(item.capacity, item.packing, tagMixed);
             rollItems.push({
               capacity: item.capacity,
               packing: item.packing,
-              html: buildRollLabelHTML(item.capacity, item.packing, tagMixed),
+              html: htmlRoll,
               index: idxMixed++,
               tag: tagMixed
             });
@@ -1064,7 +1198,11 @@
       state.mixedItems.forEach(function (item) {
         for (var k = 0; k < item.count; k++) {
           var tagMixedA4 = (totalMixedA4 > 1) ? (currA4Idx + '/' + totalMixedA4) : '';
-          allLabelsHTML.push(buildSingleLabelHTML(item.capacity, item.packing, tagMixedA4));
+          if (item.type === 'plastic-box' || state.category === 'plastic-box') {
+            allLabelsHTML.push(buildPlasticSingleLabelHTML(tagMixedA4, item));
+          } else {
+            allLabelsHTML.push(buildSingleLabelHTML(item.capacity, item.packing, tagMixedA4));
+          }
           currA4Idx++;
         }
       });
@@ -1308,6 +1446,22 @@
     if (groupGlass) groupGlass.style.display = (cat === 'glass-jar') ? 'block' : 'none';
     if (groupPlastic) groupPlastic.style.display = (cat === 'plastic-box') ? 'block' : 'none';
     if (groupShipping) groupShipping.style.display = (cat === 'shipping-label') ? 'block' : 'none';
+    var mixGlass = $('mixed-group-glass');
+    var mixPlastic = $('mixed-group-plastic');
+    var mixShipping = $('mixed-group-shipping');
+    if (mixGlass) mixGlass.style.display = (cat === 'glass-jar') ? 'block' : 'none';
+    if (mixPlastic) mixPlastic.style.display = (cat === 'plastic-box') ? 'block' : 'none';
+    if (mixShipping) mixShipping.style.display = (cat === 'shipping-label') ? 'block' : 'none';
+    var panelTitle = $('panel-title-text');
+    if (panelTitle) {
+      if (state.mode === 'single') {
+        panelTitle.textContent = 'Thông Số In Đồng Loạt';
+      } else {
+        panelTitle.textContent = (cat === 'plastic-box')
+          ? 'Ghép Nhiều Mã Hộp Nhựa'
+          : (cat === 'shipping-label' ? 'Ghép Nhiều Đơn Kiện' : 'Ghép Nhiều Loại Hũ');
+      }
+    }
     if (fieldCb) fieldCb.style.display = (cat === 'glass-jar') ? 'block' : 'none';
     if (fieldGeneralCount) fieldGeneralCount.style.display = (cat === 'shipping-label') ? 'none' : 'block';
 
@@ -1323,9 +1477,17 @@
       var nShip = parseInt(state.shippingParcelCount, 10);
       var parcelsCount = (isNaN(nShip) || nShip < 1) ? 1 : nShip;
       var hasStorage = (state.shippingIncludeStorage !== false);
-      totalLabels = parcelsCount + (hasStorage ? 1 : 0);
+      if (state.mode === 'mixed') {
+        totalLabels = 0;
+        state.mixedItems.forEach(function (m) {
+          totalLabels += parseInt(m.count || m.parcelCount, 10) || 1;
+        });
+        renderMixedItemsList();
+      } else {
+        totalLabels = parcelsCount + (hasStorage ? 1 : 0);
+      }
       var sDens = parseInt(state.shippingDensity, 10) || 8;
-      var totalPages = Math.ceil(totalLabels / sDens);
+      var totalPages = totalLabels ? Math.ceil(totalLabels / sDens) : 0;
 
       var summaryText = hasStorage
         ? parcelsCount + ' kiện (+ 1 phiếu kẹp HĐ) • ' + totalPages + ' tờ A4 (' + (state.a4Brand || 'A4') + ')'
@@ -1800,11 +1962,36 @@
 
     // Xử lý in
     function handlePrintAction() {
-      if (state.printer === 'xprinter' && (location.protocol.startsWith('http') || window.__SERVER_AVAILABLE__)) {
-        sendPrintJobToServer();
-      } else if (window.__IS_REMOTE_MOBILE__) {
+      // 1. In tem cuộn (máy Xprinter / iPOS dùng chung qua cáp mạng Ethernet Router Wi-Fi):
+      // Đẩy lệnh in qua API server để xử lý theo hàng đợi và in chuẩn đồ họa
+      if (state.printer === 'xprinter') {
+        if (location.protocol.startsWith('http') || window.__SERVER_AVAILABLE__) {
+          sendPrintJobToServer();
+        } else {
+          window.print();
+        }
+        return;
+      }
+
+      // 2. In giấy A4 (máy in Canon của nhân viên, máy in Brother của quản lý):
+      // NGUYÊN TẮC: Máy tính Desktop nào in thì in từ máy in của chính máy tính đó!
+      // Bất kỳ máy tính Desktop nào (kể cả máy quản lý truy cập qua IP mạng LAN hay máy nhân viên)
+      // BẮT BUỘC gọi window.print() để Google Chrome hiển thị popup in mặc định,
+      // cho phép in thẳng ra máy in kết nối với máy tính đó (Brother trên máy quản lý, Canon trên máy nhân viên).
+      if (window.__IS_REMOTE_MOBILE__) {
+        // Chỉ thiết bị di động (smartphone/tablet) không có máy in laser cắm trực tiếp mới gửi về server
         sendPrintJobToServer();
       } else {
+        var origTitle = document.title;
+        document.title = '';
+        var restoreTitle = function () {
+          document.title = origTitle;
+          window.removeEventListener('afterprint', restoreTitle);
+        };
+        window.addEventListener('afterprint', restoreTitle);
+        setTimeout(restoreTitle, 3500);
+
+        showToast('💡 Đang mở hộp thoại in... (Nếu còn thấy tiêu đề hoặc ngày giờ, bỏ tích "Tiêu đề và chân trang" trong Tùy chọn khác 1 lần)', 4000);
         window.print();
       }
     }
@@ -1967,7 +2154,9 @@
 
     var isHttp = location.protocol.startsWith('http');
     var isLocalPC = isHttp ? (location.hostname === 'localhost' || location.hostname === '127.0.0.1') : true;
-    window.__IS_REMOTE_MOBILE__ = isHttp && !isLocalPC;
+    var isMobileDevice = /Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || (window.innerWidth <= 899 && ('ontouchstart' in window));
+    window.__IS_REMOTE_MOBILE__ = isHttp && !isLocalPC && isMobileDevice;
+    window.__IS_REMOTE_DESKTOP__ = isHttp && !isLocalPC && !isMobileDevice;
 
     var infoUrl = isHttp ? '/api/info' : 'http://localhost:3000/api/info';
     fetch(infoUrl)

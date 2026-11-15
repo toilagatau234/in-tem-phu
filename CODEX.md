@@ -13,13 +13,52 @@
 Phần mềm web chuyên dụng chạy nội bộ cho nhân viên kho của **CÔNG TY TNHH MTV ĐẠI TÀI LỢI** (Địa chỉ: 716 Nguyễn Huệ, Phường Mỹ Trà, Tỉnh Đồng Tháp):
 1. **In tem phụ (nhãn phụ tiếng Việt) dán hũ thủy tinh:** In cuộn nhiệt 58×40mm hoặc in ghép nhiều tem trên tờ A4.
 2. **In tem hộp nhựa GPPS:** Theo chuẩn pháp lý quy cách đóng gói (hộp/cây, cây/kiện) và thông tin cơ sở sản xuất / phân phối.
-3. **In phiếu gửi kiện chành xe:** Dán thùng carton gửi nhà xe (dải ngang 196mm xếp tầng 5–10 thẻ/trang A4 Canon LBP6030).
-4. **In từ xa bằng điện thoại:** Nhân viên cầm điện thoại trong kho bấm "GỬI IN", máy chủ Node.js trên máy tính tự động kích hoạt máy in chạy ngay lập tức mà không cần ai ngồi trực máy tính.
+3. **In phiếu gửi kiện chành xe:** Dán thùng carton gửi nhà xe (dải ngang 196mm xếp tầng 5–10 thẻ/trang A4 hoặc in cuộn nhiệt khổ 100mm).
+4. **In từ xa bằng điện thoại / máy tính khác:** Nhân viên cầm điện thoại trong kho bấm "GỬI IN", máy in tem mạng tự động in ngay lập tức mà không cần ai ngồi trực máy tính.
 
-### 1.2. Môi trường & Người dùng thực tế
-- **Đối tượng:** Nhân viên kho, có người lớn tuổi, ít rành công nghệ, tay đeo găng tay lao động, làm việc trong điều kiện ánh sáng chói hoặc thiếu sáng.
-- **Thiết bị:** Máy tính bàn kho (màn hình lớn), laptop, và điện thoại thông minh (iOS/Android) kết nối chung mạng Wi-Fi nội bộ.
-- **Yêu cầu UI:** Chữ to rõ, nút bấm lớn (tối thiểu 44–48px), tương phản cao, thao tác 1–2 chạm là in được ngay.
+### 1.2. Môi trường, Người dùng & Sơ đồ Thiết bị Kho (Hardware & Network Topology)
+Trong kho có hạ tầng thiết bị thực tế như sau:
+
+```text
+               ┌────────────────────────────────────────────────────────┐
+               │              ROUTER WI-FI / SWITCH NỘI BỘ             │
+               └──────────┬──────────────────┬─────────────────┬────────┘
+                          │                  │                 │
+              (Dây mạng Ethernet)   (Dây mạng Ethernet)   (Sóng Wi-Fi)
+                          │                  │                 │
+            ┌─────────────┴──────────┐       │       ┌─────────┴─────────────┐
+            │ MÁY IN TEM XPRINTER    │       │       │ ĐIỆN THOẠI / TABLET   │
+            │ (Hiện tại: 58×40mm,    │       │       │ (Nhân viên kiểm hàng) │
+            │  Tương lai: Khổ 100mm) │       │       └───────────────────────┘
+            └────────────────────────┘       │
+                                             │
+            ┌────────────────────────────────┴───────┐
+            │ MÁY IN TEM iPOS (Sẽ setup sau)        │
+            │ (Dùng in tem cuộn 58×40mm tương lai)   │
+            └────────────────────────────────────────┘
+
+       ┌───────────────────────────────┐        ┌───────────────────────────────┐
+       │     MÁY NHÂN VIÊN (SERVER)    │        │    MÁY QUẢN LÝ (CLIENT PC)    │
+       │  - Đóng vai trò máy chủ trạm  │  LAN   │  - Truy cập web qua URL LAN   │
+       │    chạy server.js (Port 3000) │◄──────►│    http://<IP-nhan-vien>:3000 │
+       │  - Kết nối USB trực tiếp với: │ (HTTP) │  - Kết nối USB & Wi-Fi với:   │
+       │    Canon LBP6030/6040/6018L   │        │    Máy in Brother (A4)        │
+       │    (Chuyên in giấy A4)        │        │    (Chuyên in giấy A4)        │
+       └───────────────────────────────┘        └───────────────────────────────┘
+```
+
+1. **Máy nhân viên (Server duy nhất):**
+   - Chạy tiến trình `server.js` (port 3000) làm máy chủ trung tâm để tất cả máy khác (máy quản lý, điện thoại) kết nối vào sử dụng.
+   - Kết nối cổng **USB trực tiếp** với máy in **Canon LBP6030/6040/6018L** (chuyên in giấy A4 tem phụ và phiếu kiện A4 cho nhân viên).
+2. **Máy quản lý (Client Desktop):**
+   - Đóng vai trò Client, mở trình duyệt truy cập vào link web server máy nhân viên (`http://<IP-may-nhan-vien>:3000`).
+   - Kết nối qua **cổng USB và Wi-Fi** với máy in văn phòng **Brother** (chuyên in giấy A4 tem phụ và phiếu kiện A4 cho quản lý).
+3. **Máy in tem nhãn (Dùng chung cho cả kho qua cáp Ethernet Router Wi-Fi):**
+   - Cắm **dây cáp mạng Ethernet trực tiếp vào Router Wi-Fi** (có địa chỉ IP LAN riêng, ví dụ `192.168.1.3`), dùng chung cho cả 2 máy tính và điện thoại.
+   - **Hiện tại:** Máy **Xprinter XP-365B** đang in tem cuộn **58×40mm** (tem hũ thủy tinh, tem hộp nhựa GPPS).
+   - **Quy hoạch tương lai:** Sẽ lắp thêm máy in **iPOS** (cũng cắm Ethernet vào router Wi-Fi). Khi đó:
+     * Máy **iPOS** sẽ đảm nhận in tem cuộn **58×40mm**.
+     * Máy **Xprinter** sẽ chuyển sang dùng khổ **100mm** (khổ 100, chuyên in phiếu kiện chành xe / nhãn dán kiện hàng 100mm gửi xe vận tải).
 
 ---
 
@@ -62,12 +101,25 @@ Codex **BẮT BUỘC TUÂN THỦ** các nguyên tắc sau:
   + Luôn bọc ngoặc kép cho mọi đường dẫn `%~dp0` (ví dụ `"%~dp0index.html"`).
   + Không nhúng các lệnh tự nâng quyền phức tạp (`Start-Process cmd ... -Verb RunAs`) làm văng file batch khi đường dẫn có khoảng trắng.
 
-### ⚠️ ĐIỀU 7: KHÔNG HARDCODE TÊN MÁY IN A4 (TỰ ĐỘNG PHÁT HIỆN CANON / BROTHER)
-- Mỗi máy tính desktop tại các phòng ban kết nối với máy in văn phòng khác nhau: Máy phòng kế toán dùng Brother (ví dụ `Brother HL-L2321D...`), máy văn phòng khác dùng Canon (`Canon LBP6030...`).
-- Tuyệt đối KHÔNG hardcode cứng tên máy in A4 trong `server.js` hoặc giao diện.
-- Luôn sử dụng hàm `getInstalledPrinters()` quét từ Windows để tự nhận diện hãng máy và hiển thị `Brother (A4)` hoặc `Canon (A4)` linh hoạt trên giao diện web.
+### ⚠️ ĐIỀU 7: QUY TẮC IN GIẤY A4 CỤC BỘ CHO TỪNG MÁY TÍNH DESKTOP (LOCAL BROWSER PRINT)
+- **Vấn đề cốt tử cần triệt tiêu:** Máy quản lý mở web qua IP server máy nhân viên (`http://192.168.1.x:3000`), nếu frontend nhầm máy quản lý là thiết bị di động (mobile) rồi gửi API `/api/print-job` về server máy nhân viên, thì lệnh in A4 sẽ bị máy Canon LBP6030 của nhân viên in ra, thay vì máy Brother của quản lý!
+- **Quy tắc bắt buộc:**
+  + **Bất kỳ máy tính Desktop nào (kể cả máy nhân viên hay máy quản lý truy cập qua link) khi bấm in giấy A4 (tem A4 hoặc phiếu kiện A4) thì PHẢI in từ máy in của chính máy tính đó!**
+  + Web kích hoạt hộp thoại in mặc định của trình duyệt (`window.print()`).
+  + Hộp thoại Chrome Print Preview hiển thị để người dùng chọn máy in, hoặc trình duyệt Google Chrome trên từng máy tính sẽ tự động nhớ và xuất lệnh in thẳng ra máy in cục bộ kết nối tại máy đó:
+    * Máy quản lý in thẳng ra máy in **Brother** (USB/Wi-Fi tại bàn quản lý).
+    * Máy nhân viên in thẳng ra máy in **Canon LBP6030/6040/6018L** (USB tại bàn nhân viên).
+  + **Tuyệt đối KHÔNG gửi lệnh in giấy A4 từ máy Desktop quản lý về backend server máy nhân viên.**
 
-### ⚠️ ĐIỀU 8: KHÓA CHIỀU IN 58x40MM & HIỆU CHUẨN CẢM BIẾN RÃNH TEM
+### ⚠️ ĐIỀU 8: QUY TẮC MÁY IN TEM DÙNG CHUNG QUA ETHERNET ROUTER & LỘ TRÌNH KHỔ TEM
+- Máy in tem cắm dây cáp mạng Ethernet vào Router Wi-Fi chung, cả 2 máy tính và điện thoại đều có thể gửi lệnh in tem cuộn qua máy in tem mạng này.
+- **Lộ trình quy hoạch khổ tem:**
+  + Hiện tại: Máy **Xprinter XP-365B** cắm cáp Ethernet router, in tem cuộn **58×40mm**.
+  + Sắp tới: Sẽ lắp thêm máy in **iPOS** (cắm cáp Ethernet router). Khi setup iPOS xong:
+    * Chuyển toàn bộ tác vụ in tem cuộn **58×40mm** sang máy **iPOS**.
+    * Chuyển máy **Xprinter** sang dùng khổ **100mm** (khổ 100, chuyên in phiếu kiện chành xe / nhãn dán kiện dán thùng carton vận chuyển).
+
+### ⚠️ ĐIỀU 9: KHÓA CHIỀU IN 58x40MM & HIỆU CHUẨN CẢM BIẾN RÃNH TEM
 - **Khóa Bounds 228x157 trong PowerShell (`print_image.ps1`):** Luôn áp dụng logic tự động đảo `Landscape` nếu driver trên máy khách định nghĩa Width < Height:
   ```powershell
   if ($doc.DefaultPageSettings.PaperSize.Width -gt $doc.DefaultPageSettings.PaperSize.Height) {
@@ -124,21 +176,24 @@ in-tem-phu/
 
 ### 4.1. Tem Hũ Thủy Tinh (`glass-jar`)
 - **Khổ in hỗ trợ:**
-  - **Máy Xprinter XP-365B:** Tem cuộn 58×40mm.
-  - **Máy in văn phòng A4 (Canon, Brother...):** Tự động nhận diện thiết bị thực tế trên từng máy desktop qua API `/api/printers` hoặc localStorage, hỗ trợ 5 mật độ tem: 6, 8, 10 (chuẩn), 12, 14 tem/trang.
+  - **Máy in tem cuộn nhiệt (Dùng chung qua Ethernet Router):**
+    * *Hiện tại:* Máy **Xprinter XP-365B** in tem cuộn **58×40mm**.
+    * *Tương lai:* Chuyển sang máy in **iPOS** in tem cuộn **58×40mm**.
+  - **Máy in văn phòng A4 (Canon, Brother...):** Tự động nhận diện và in cục bộ trên từng máy desktop qua `window.print()`, hỗ trợ 5 mật độ tem: 6, 8, 10 (chuẩn), 12, 14 tem/trang.
 - **2 Chế độ in:**
   1. *In đồng loạt 1 loại:* Chọn dung tích (chọn nhanh hoặc gõ số tự thêm "ml"), nhập quy cách (gõ số tự thêm "hũ/thùng"), số lượng tem.
   2. *In ghép nhiều loại:* Bấm thêm dòng để in nhiều loại hũ khác nhau trên cùng 1 mẻ (VD: 2 tem 75ml, 3 tem 200ml, 5 tem 500ml).
 
 ### 4.2. Tem Hộp Nhựa GPPS (`plastic-box`)
-- **Khổ in hỗ trợ:** Tem cuộn 58×40mm & Giấy A4 Canon.
+- **Khổ in hỗ trợ:** Tem cuộn 58×40mm (Xprinter hiện tại / iPOS tương lai) & Giấy A4 (in cục bộ từng máy tính qua Canon / Brother).
 - **Đặc thù:** Danh mục mã hàng phong phú (`HM.100`, `HM.50`, `T.1688`, `V.138`...), chọn nhanh là tự động điền kích thước chuẩn (có tiền tố đường kính `Ø`).
 - **Quy cách đóng gói linh hoạt:** Hỗ trợ 2 đơn vị: `hộp/cây` hoặc `cây/kiện` (tự động ghép format chuẩn: `X hộp/cây, Y cây/kiện`).
 - **Thông tin pháp lý:** Cơ sở sản xuất Nhật Vương (Ấp 1, Xã Tân Vĩnh Lộc) và đơn vị phân phối Đại Tài Lợi.
 
 ### 4.3. Phiếu Kiện Chành Xe (`shipping-label`)
-- **Khổ in:** Giấy A4 Canon (mực laser đen trắng), dải ngang rộng 196mm.
-- **Mật độ:** 5, 6, 7, 8 (chuẩn mỏng), 9, 10 thẻ/trang A4.
+- **Khổ in hiện tại:** Giấy A4 in laser đen trắng (Canon LBP6030 trên máy nhân viên, Brother trên máy quản lý), dải ngang rộng 196mm.
+- **Mật độ A4:** 5, 6, 7, 8 (chuẩn mỏng), 9, 10 thẻ/trang A4.
+- **Khổ in tương lai (Quy hoạch tem cuộn nhiệt 100mm):** Khi lắp đặt máy in iPOS để in tem 58×40mm, máy **Xprinter** sẽ được chuyển đổi sang in tem cuộn nhiệt **khổ 100mm** (phiếu kiện dán thùng carton vận chuyển gửi chành xe).
 - **Bố cục 2 vùng rõ ràng (Impeccable Design ~67% / 33%):**
   - *Cột trái (~67% - Người nhận & Điểm đến):* Tên khách to đậm (`.pl-name`), SĐT số lớn dễ nhìn (`.pl-phone`), Huy hiệu đen `[ GỬI VỀ ]` + Địa chỉ cỡ lớn (`.pl-dest`).
   - *Cột phải (~33% - Quản lý vận đơn & Người gửi):* Số kiện lớn trên cùng (`1/12 KIỆN` hoặc `12 KIỆN`), Mã hóa đơn (`HD: ...`), Thông tin người gửi (`DTL - 0858 105 272` hoặc tùy chọn ẩn người gửi).
@@ -146,31 +201,48 @@ in-tem-phu/
 
 ---
 
-## 5. CƠ CHẾ HOẠT ĐỘNG IN TỪ XA QUA ĐIỆN THOẠI (`server.js`)
+## 5. CƠ CHẾ HOẠT ĐỘNG IN ẤN & PHÂN LUỒNG MÁY IN KHO
 
-Đây là tính năng quan trọng nhất của hệ thống backend. Quy trình diễn ra như sau:
+Hệ thống phân luồng in ấn độc lập giữa **In Giấy A4 Cục Bộ (Local)** và **In Tem Cuộn Mạng Dùng Chung (Network)**:
 
+### 5.1. Luồng 1: In Giấy A4 trên Máy tính Desktop (Nhân viên & Quản lý)
+Bất kể người dùng đang ngồi tại Máy Nhân Viên hay Máy Quản Lý:
 ```mermaid
 sequenceDiagram
-    participant Mobile as Điện thoại (Web Browser)
-    participant Server as Node.js Server (Port 3000)
-    participant Chrome as Chrome Headless (CDP)
-    participant PS as PowerShell (print_image.ps1)
-    participant Printer as Máy in (Xprinter / Canon)
-    participant Desktop as Màn hình PC (Web Browser)
+    participant User as Người dùng Desktop (Quản lý / Nhân viên)
+    participant Browser as Trình duyệt Google Chrome
+    participant Dialog as Popup In Mặc Định (Chrome Print Preview)
+    participant LocalPrinter as Máy in gắn tại máy đó (Brother / Canon)
 
-    Mobile->>Server: POST /api/print-job (JSON dữ liệu tem)
-    Server->>Server: Đẩy vào FIFO printQueue
-    Server-->>Desktop: SSE broadcast: Có lệnh in mới (hiển thị thông báo)
-    Server->>Chrome: Render HTML tem -> Chụp ảnh PNG siêu nét (scale 3.125)
-    Server->>PS: Gọi print_image.ps1 với file PNG và số lượng bản in
-    PS->>Printer: Gửi luồng in đồ họa trực tiếp qua driver Windows
-    Server-->>Mobile: Trả về kết quả thành công / vị trí hàng đợi
-    Server-->>Desktop: SSE broadcast: In hoàn tất (SUCCESS)
+    User->>Browser: Bấm nút "IN TEM NGAY (A4)"
+    Browser->>Dialog: Gọi window.print() (Cục bộ trình duyệt)
+    Dialog-->>User: Hiển thị giao diện xem trước & chọn máy in
+    Note over Dialog,LocalPrinter: Máy Quản lý trỏ máy Brother<br/>Máy Nhân viên trỏ máy Canon LBP6030
+    User->>Dialog: Bấm "Print"
+    Dialog->>LocalPrinter: Lệnh in chạy thẳng ra máy in vật lý tại bàn
+```
+> **Điểm mấu chốt:** Tuyệt đối không gửi request API `/api/print-job` về server máy nhân viên khi người dùng đang in A4 trên desktop!
+
+### 5.2. Luồng 2: In Tem Cuộn Nhiệt (Xprinter 58×40 / Tương lai: iPOS 58×40 & Xprinter 100mm)
+Vì máy in tem cuộn cắm cáp Ethernet trực tiếp vào Router Wi-Fi chung:
+```mermaid
+sequenceDiagram
+    participant Client as Thiết bị bất kỳ (Desktop Quản lý, Nhân viên, Mobile)
+    participant Server as Server Node.js (Máy nhân viên - Port 3000)
+    participant Chrome as Chrome Headless
+    participant PS as PowerShell / Direct Socket
+    participant RollPrinter as Máy in Tem Mạng Ethernet (Xprinter / iPOS)
+
+    Client->>Server: POST /api/print-job (Dữ liệu tem cuộn)
+    Server->>Server: Xếp hàng vào FIFO printQueue
+    Server->>Chrome: Chụp ảnh PNG tem chuẩn tỷ lệ 203 DPI
+    Server->>PS: Gửi ảnh tới driver / cổng IP Ethernet máy in tem
+    PS->>RollPrinter: In tem nhãn nhiệt ra khay giấy
+    Server-->>Client: Trả về trạng thái in thành công (Success)
 ```
 
-### Điểm kỹ thuật cốt lõi trong `server.js` & `print_image.ps1`:
-1. **Hàng đợi FIFO (`printQueue`):** Khi nhiều người bấm in cùng lúc từ các điện thoại, hệ thống tự động xếp hàng và in tuần tự, giãn cách 200ms giữa các job, chống xung đột tài nguyên máy in và cổng mạng.
+### 5.3. Điểm kỹ thuật cốt lõi trong `server.js` & `print_image.ps1`:
+1. **Hàng đợi FIFO (`printQueue`):** Khi nhiều người bấm in cùng lúc từ các thiết bị, hệ thống tự động xếp hàng và in tuần tự, giãn cách 200ms giữa các job, chống xung đột tài nguyên máy in và cổng mạng.
 2. **Kích thước ảnh render:** Chiều rộng 219px, cao 151px với `deviceScaleFactor: 3.125` tương ứng đúng tỷ lệ khổ vật lý 58×40mm ở độ phân giải 203 DPI.
 3. **PowerShell `Landscape = $false`:** Trong .NET Windows Forms, khổ 58×40mm có `Width=228` (58mm) và `Height=157` (40mm). Bắt buộc giữ `Landscape = $false`. Nếu đổi thành `$true`, .NET sẽ đảo thành Width 157, Height 228 khiến tem bị in dọc và tràn qua 2 tem!
 4. **Đánh số thứ tự tem tự động:** Khi in nhiều tem cuộn (VD: in 10 tem), PowerShell tự đóng dấu góc `1/10`, `2/10`, ..., `10/10` rõ nét.
@@ -194,13 +266,16 @@ sequenceDiagram
 
 Mỗi khi thực hiện một yêu cầu mới từ người dùng, Codex hãy tự kiểm tra danh sách sau:
 - [ ] Không làm thay đổi bất kỳ thuộc tính nào trong danh sách ĐÓNG BĂNG tem cuộn 58×40mm.
+- [ ] In giấy A4 trên bất kỳ máy tính Desktop nào (kể cả máy quản lý hay nhân viên) luôn kích hoạt `window.print()` cục bộ, bung popup Chrome, tuyệt đối không gửi lệnh in A4 sang máy nhân viên.
+- [ ] Nhận diện đúng máy in văn phòng kết nối tại từng máy (Brother trên máy quản lý, Canon trên máy nhân viên).
+- [ ] Máy in tem cuộn dùng chung kết nối qua cáp mạng Ethernet Router Wi-Fi hoạt động ổn định cho tất cả các máy.
+- [ ] Giữ kiến trúc sẵn sàng cho lộ trình chuyển đổi: máy in iPOS nhận tem 58×40mm, máy in Xprinter chuyển sang khổ 100mm.
 - [ ] Không làm mất tính năng chạy offline (không import thư viện CDN bên ngoài).
 - [ ] Giao diện responsive trên mobile vẫn hiển thị hoàn hảo, không bị thanh cuộn ngang trang ngoài ý muốn.
 - [ ] Nút bấm, ô nhập trên mobile giữ kích thước tối thiểu từ 44px trở lên.
 - [ ] Không làm thay đổi nội dung pháp lý đã duyệt trong `js/data.js`.
 - [ ] Nếu sửa liên quan đến backend `server.js` hoặc script in, luôn kiểm tra hàm bắt lỗi (`uncaughtException`, `unhandledRejection`) để server không bao giờ bị crash.
 - [ ] Mọi file `.bat` và `.ps1` phải giữ 100% tiếng Việt không dấu (Pure ASCII), không dùng `::` trong batch.
-- [ ] Tên máy in văn phòng A4 không bị hardcode cứng, luôn tương thích tự động cả Brother và Canon.
 - [ ] Khổ in tem cuộn 58x40 luôn được bảo vệ bởi logic 2 chiều (`Landscape = false/true` tùy Width vs Height) giữ Bounds `228x157`.
 - [ ] Khi chạy thử nghiệm in ấn, luôn chọn số lượng tem = 1 để tiết kiệm giấy in.
 

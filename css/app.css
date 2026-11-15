@@ -421,6 +421,108 @@ svg.icon {
   gap: 16px;
 }
 
+/* Khoảng thở các nhóm trường dữ liệu trong Sidebar */
+#group-glass-jar,
+#group-plastic-box,
+#group-shipping-label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 16px);
+}
+
+/* Thẻ Checkbox Tương Tác Nổi Bật (Phiếu kiện chành xe) */
+.custom-checkbox-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: var(--space-2);
+}
+
+.custom-checkbox-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: all var(--dur) var(--ease);
+  position: relative;
+  user-select: none;
+}
+
+.custom-checkbox-card:hover {
+  background: var(--surface-3);
+  border-color: var(--accent);
+}
+
+.custom-checkbox-card input[type="checkbox"] {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.custom-checkbox-box {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: 2px solid var(--border-strong);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all var(--dur) var(--ease);
+}
+
+.custom-checkbox-box svg.check-icon {
+  width: 14px;
+  height: 14px;
+  stroke: #ffffff;
+  stroke-width: 3;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  display: none;
+}
+
+.custom-checkbox-card input[type="checkbox"]:checked + .custom-checkbox-box {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.custom-checkbox-card input[type="checkbox"]:checked + .custom-checkbox-box svg.check-icon {
+  display: block;
+}
+
+.custom-checkbox-card:has(input[type="checkbox"]:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.checkbox-text-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.checkbox-title {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  color: var(--text);
+  line-height: 1.25;
+}
+
+.checkbox-desc {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  line-height: 1.2;
+}
+
 /* Các trường nhập */
 .field {
   display: grid;

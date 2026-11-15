@@ -7,6 +7,15 @@
    - Đảm bảo 100% không bị tràn, mất hay cắt xén nội dung ở mọi tùy chọn
    ========================================================================== */
 
+/* Khử triệt để header & footer (localhost:3000, date/time) khi in A4 trên Chrome/Edge */
+@page {
+  size: A4 portrait;
+  margin: 0mm;
+}
+@page :first { margin: 0mm; }
+@page :left  { margin: 0mm; }
+@page :right { margin: 0mm; }
+
 .sheet {
   width: 210mm;
   height: 297mm;
@@ -321,33 +330,56 @@
 }
 
 .pl-dest {
-  display: flex;
-  align-items: baseline;
-  gap: 0.6em;
-  padding-top: 0.45em;
+  display: block;
+  padding-top: 0.35em;
   border-top: calc(var(--rule) * 1.6) solid #000000;
   min-width: 0;
 }
 
 .pl-dest .pl-field-label {
-  display: inline-flex;
-  align-items: center;
+  display: inline-block;
+  vertical-align: middle;
   background: #000000;
   color: #ffffff;
-  padding: 0.15em 0.55em;
-  border-radius: 0.35em;
+  padding: 0.12em 0.5em;
+  border-radius: 0.3em;
   font-size: 0.72em;
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   white-space: nowrap;
+  margin-right: 0.4em;
+  line-height: 1.15;
 }
 
 .pl-dest-val {
-  font-size: 1.22em;
+  font-size: 1.18em;
   font-weight: 800;
-  line-height: 1.2;
+  line-height: 1.18;
   overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+
+/* Tự động co giãn cỡ chữ/lề khi địa chỉ dài (> 30 ký tự) chống vỡ khung */
+.parcel-label[data-long-dest="true"] .pl-main {
+  padding-top: 0.45em;
+  padding-bottom: 0.45em;
+  gap: 0.22em;
+}
+
+.parcel-label[data-long-dest="true"] .pl-phone {
+  font-size: 1.75em;
+}
+
+.parcel-label[data-long-dest="true"] .pl-dest-val {
+  font-size: 0.98em;
+  line-height: 1.14;
+}
+
+.parcel-strip-grid[data-per-page="9"] .parcel-label[data-long-dest="true"] .pl-dest-val,
+.parcel-strip-grid[data-per-page="10"] .parcel-label[data-long-dest="true"] .pl-dest-val {
+  font-size: 0.90em;
+  line-height: 1.10;
 }
 
 /* Khi không để thông tin người gửi: cột phải co lại 2 hàng, số kiện to hơn */
@@ -449,24 +481,24 @@
   white-space: nowrap;
 }
 
-/* ---------- Mật độ thẻ trên tờ A4: chỉ đặt chiều cao, đệm viền và cỡ chữ gốc ---------- */
-.parcel-strip-grid[data-per-page="5"]  { gap: 4mm; }
-.parcel-strip-grid[data-per-page="5"]  .parcel-label { height: 52mm;   font-size: 11.5pt; }
+/* ---------- Mật độ thẻ trên tờ A4: chiều cao & khoảng cách lấp đầy trang A4 cân đối ---------- */
+.parcel-strip-grid[data-per-page="5"]  { gap: 4.5mm; }
+.parcel-strip-grid[data-per-page="5"]  .parcel-label { height: 53.5mm; font-size: 11.5pt; }
 
-.parcel-strip-grid[data-per-page="6"]  { gap: 3.5mm; }
-.parcel-strip-grid[data-per-page="6"]  .parcel-label { height: 43mm;   font-size: 10.5pt; }
+.parcel-strip-grid[data-per-page="6"]  { gap: 4mm; }
+.parcel-strip-grid[data-per-page="6"]  .parcel-label { height: 44mm;   font-size: 10.5pt; }
 
-.parcel-strip-grid[data-per-page="7"]  { gap: 3mm; }
-.parcel-strip-grid[data-per-page="7"]  .parcel-label { height: 36.5mm; font-size: 10pt; }
+.parcel-strip-grid[data-per-page="7"]  { gap: 3.5mm; }
+.parcel-strip-grid[data-per-page="7"]  .parcel-label { height: 37.5mm; font-size: 10pt; }
 
-.parcel-strip-grid[data-per-page="8"]  { gap: 2.5mm; }
-.parcel-strip-grid[data-per-page="8"]  .parcel-label { height: 32mm;   font-size: 9.5pt; }
+.parcel-strip-grid[data-per-page="8"]  { gap: 3mm; }
+.parcel-strip-grid[data-per-page="8"]  .parcel-label { height: 33mm;   font-size: 9.5pt; }
 
-.parcel-strip-grid[data-per-page="9"]  { gap: 2mm; }
-.parcel-strip-grid[data-per-page="9"]  .parcel-label { height: 28mm;   font-size: 8.8pt; }
+.parcel-strip-grid[data-per-page="9"]  { gap: 2.5mm; }
+.parcel-strip-grid[data-per-page="9"]  .parcel-label { height: 29.5mm; font-size: 8.8pt; }
 
-.parcel-strip-grid[data-per-page="10"] { gap: 1.8mm; }
-.parcel-strip-grid[data-per-page="10"] .parcel-label { height: 25.5mm; font-size: 8.2pt; }
+.parcel-strip-grid[data-per-page="10"] { gap: 2mm; }
+.parcel-strip-grid[data-per-page="10"] .parcel-label { height: 26.5mm; font-size: 8.2pt; }
 
 /* ==========================================================================
    ĐỊNH DẠNG TEM CUỘN NHIỆT XPRINTER XP-365B (58mm x 40mm)

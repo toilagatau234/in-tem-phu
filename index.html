@@ -274,14 +274,26 @@
               +5
             </button>
           </div>
-          <div style="margin-top: var(--space-2); display: flex; flex-direction: column; gap: 6px;">
-            <label class="checkbox-label" style="display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-xs); cursor: pointer; color: var(--text);">
-              <input type="checkbox" id="shipping-numbering-toggle" checked style="accent-color: var(--accent); width: 16px; height: 16px; cursor: pointer;">
-              <span>Đánh số kiện theo bộ (Kiện 1/3, 2/3, 3/3)</span>
+          <div class="custom-checkbox-group">
+            <label class="custom-checkbox-card" for="shipping-numbering-toggle">
+              <input type="checkbox" id="shipping-numbering-toggle" checked>
+              <span class="custom-checkbox-box">
+                <svg class="check-icon" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              </span>
+              <div class="checkbox-text-group">
+                <span class="checkbox-title">Đánh số kiện theo bộ (Kiện 1/3, 2/3...)</span>
+                <span class="checkbox-desc">Tự động in số thứ tự từng kiện</span>
+              </div>
             </label>
-            <label class="checkbox-label" style="display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-xs); cursor: pointer; color: var(--text);" title="Tự động in thêm 1 phiếu đầu tiên ghi tổng kiện để kẹp vào HĐ lưu kho (hiển thị trực tiếp trên bản xem trước)">
-              <input type="checkbox" id="shipping-storage-toggle" checked style="accent-color: var(--accent); width: 16px; height: 16px; cursor: pointer;">
-              <span>In thêm 1 phiếu kẹp HĐ lưu kho (phiếu đầu tiên, ghi tổng kiện)</span>
+            <label class="custom-checkbox-card" for="shipping-storage-toggle" title="Tự động in thêm 1 phiếu đầu tiên ghi tổng kiện để kẹp vào HĐ lưu kho (hiển thị trực tiếp trên bản xem trước)">
+              <input type="checkbox" id="shipping-storage-toggle" checked>
+              <span class="custom-checkbox-box">
+                <svg class="check-icon" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              </span>
+              <div class="checkbox-text-group">
+                <span class="checkbox-title">In thêm 1 phiếu kẹp HĐ lưu kho</span>
+                <span class="checkbox-desc">Phiếu đầu tiên ghi tổng kiện</span>
+              </div>
             </label>
           </div>
         </div>
@@ -332,7 +344,8 @@
 
     <!-- FORM CHẾ ĐỘ 2: IN GHÉP NHIỀU LOẠI TRÊN 1 TỜ A4 -->
     <div id="section-mixed-mode" class="form-body" style="display: none;">
-      <div class="mixed-builder-card">
+      <!-- Khối Ghép 1: Hũ Thuỷ Tinh -->
+      <div class="mixed-builder-card" id="mixed-group-glass">
         <span class="mixed-builder-title">+ Thêm loại hũ vào tờ in:</span>
         <div class="mixed-row-inputs">
           <div class="field">
@@ -376,11 +389,113 @@
 
         <button type="button" class="btn-add-mixed" id="btn-add-to-sheet">
           <svg class="icon"><use href="#i-plus"/></svg>
-          <span>Thêm Vào Danh Sách In</span>
+          <span>Thêm Hũ Vào Danh Sách In</span>
         </button>
       </div>
 
-      <!-- Danh sách các loại hũ đã thêm -->
+      <!-- Khối Ghép 2: Hộp Nhựa GPPS -->
+      <div class="mixed-builder-card" id="mixed-group-plastic" style="display: none;">
+        <span class="mixed-builder-title">+ Thêm mã hộp nhựa vào tờ in:</span>
+        <div class="mixed-row-inputs">
+          <div class="field">
+            <label class="field-label" for="mix-plastic-code">Mã sản phẩm</label>
+            <div class="input-wrap">
+              <input id="mix-plastic-code" type="text" value="T.1688" placeholder="T.1688">
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label" for="mix-plastic-size">Kích thước</label>
+            <div class="input-wrap">
+              <input id="mix-plastic-size" type="text" value="200 × 73 mm" placeholder="200 × 73 mm">
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="chips" id="mix-plastic-model-chips"></div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="mix-plastic-packing">Quy cách đóng gói</label>
+          <div class="input-wrap">
+            <input id="mix-plastic-packing" type="text" inputmode="numeric" value="28" placeholder="28">
+            <span class="suffix">hộp/cây</span>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="mix-plastic-count">Số lượng tem loại này</label>
+          <div class="stepper">
+            <button class="stepper-btn" type="button" id="btn-mix-plastic-minus" title="Giảm">
+              <svg class="icon"><use href="#i-minus"/></svg>
+            </button>
+            <div class="input-wrap">
+              <input id="mix-plastic-count" type="text" inputmode="numeric" value="1">
+              <span class="suffix">tem</span>
+            </div>
+            <button class="stepper-btn" type="button" id="btn-mix-plastic-plus" title="Tăng">
+              <svg class="icon"><use href="#i-plus"/></svg>
+            </button>
+            <button class="stepper-btn btn-plus-step" type="button" id="btn-mix-plastic-plus5" title="+5 tem">
+              +5
+            </button>
+          </div>
+        </div>
+
+        <button type="button" class="btn-add-mixed" id="btn-add-plastic-to-sheet">
+          <svg class="icon"><use href="#i-plus"/></svg>
+          <span>Thêm Hộp Nhựa Vào Danh Sách</span>
+        </button>
+      </div>
+
+      <!-- Khối Ghép 3: Phiếu Kiện Chành Xe -->
+      <div class="mixed-builder-card" id="mixed-group-shipping" style="display: none;">
+        <span class="mixed-builder-title">+ Thêm đơn kiện vào tờ ghép:</span>
+        <div class="mixed-row-inputs">
+          <div class="field">
+            <label class="field-label" for="mix-ship-hd">Mã hóa đơn (HĐ)</label>
+            <div class="input-wrap">
+              <input id="mix-ship-hd" type="text" value="33922" placeholder="33922">
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label" for="mix-ship-count">Số kiện đơn này</label>
+            <div class="input-wrap">
+              <input id="mix-ship-count" type="text" inputmode="numeric" value="2" placeholder="2">
+              <span class="suffix">kiện</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="mixed-row-inputs">
+          <div class="field">
+            <label class="field-label" for="mix-ship-rec">Tên người nhận</label>
+            <div class="input-wrap">
+              <input id="mix-ship-rec" type="text" value="Chị Uyên Vy" placeholder="Tên khách hàng">
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label" for="mix-ship-phone">Số điện thoại</label>
+            <div class="input-wrap">
+              <input id="mix-ship-phone" type="tel" value="0933151486" placeholder="SĐT">
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="mix-ship-dest">Gửi về (Chành xe / Địa chỉ)</label>
+          <div class="input-wrap">
+            <input id="mix-ship-dest" type="text" value="Thủ Dầu Một" placeholder="Khu vực / Địa chỉ">
+          </div>
+        </div>
+
+        <button type="button" class="btn-add-mixed" id="btn-add-ship-to-sheet">
+          <svg class="icon"><use href="#i-plus"/></svg>
+          <span>Thêm Đơn Kiện Vào Danh Sách</span>
+        </button>
+      </div>
+
+      <!-- Danh sách các loại tem đã thêm -->
       <div class="field">
         <div class="mixed-list-header">
           <span class="field-label">Danh sách tem ghép trên tờ:</span>

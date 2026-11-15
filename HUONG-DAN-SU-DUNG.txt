@@ -6,16 +6,32 @@ Thư mục này được thiết kế để HOẠT ĐỘNG HOÀN TOÀN ĐỘC L�
 Bạn có thể copy toàn bộ thư mục này sang bất kỳ máy tính nào.
 
 ------------------------------------------------------------------------
-1. CÁC FILE CHẠY CHÍNH HÀNG NGÀY (Ở THƯ MỤC GỐC)
+1. MÔ HÌNH 2 MÁY TÍNH & MÁY IN TRONG KHO
 ------------------------------------------------------------------------
-[1] 1-Khoi-Dong-Tram-In.bat (Khuyên dùng hàng ngày)
+* MÁY NHÂN VIÊN (SERVER TRẠM IN TRUNG TÂM):
+  - Chạy file: "1-Khoi-Dong-Tram-In.bat" để làm máy chủ cho cả kho.
+  - Kết nối dây cáp USB trực tiếp với máy in Canon LBP6030/6040/6018L (in giấy A4).
+
+* MÁY QUẢN LÝ (MÁY CLIENT TRUY CẬP TỪ XA):
+  - Mở trình duyệt Google Chrome, truy cập vào link IP máy nhân viên (VD: http://192.168.1.109:3000).
+  - Kết nối dây cáp USB hoặc Wi-Fi với máy in Brother (in giấy A4).
+  - KHI IN GIẤY A4: Trình duyệt Chrome sẽ tự động bung popup xem trước in mặc định để in thẳng ra máy in Brother của quản lý (không bao giờ in nhầm sang máy Canon của nhân viên).
+
+* MÁY IN TEM CUỘN (DÙNG CHUNG QUA DÂY MẠNG ETHERNET CẮM ROUTER WI-FI):
+  - Cả máy nhân viên, máy quản lý và điện thoại đều dùng chung máy in tem mạng này.
+  - Hiện tại: Máy Xprinter XP-365B in tem cuộn 58x40mm.
+  - Sắp tới: Sẽ lắp thêm máy in iPOS in tem 58x40mm, máy Xprinter sẽ chuyển sang in tem cuộn khổ 100mm.
+
+------------------------------------------------------------------------
+2. CÁC FILE CHẠY HÀNG NGÀY (TRÊN MÁY NHÂN VIÊN)
+------------------------------------------------------------------------
+[1] 1-Khoi-Dong-Tram-In.bat (Bắt buộc chạy đầu ngày)
     - Khởi động máy chủ in tự động trên máy tính kho (cổng 3000).
     - Mở sẵn link giao diện web để in trực tiếp từ máy tính.
-    - Cung cấp địa chỉ IP (ví dụ: http://192.168.1.109:3000) để điện thoại kết nối.
-    - Chế độ: BẤM TRÊN ĐIỆN THOẠI LÀ MÁY IN TỰ ĐỘNG CHẠY NGAY, KHÔNG CẦN BẤM TRÊN MÁY TÍNH!
+    - Cung cấp địa chỉ IP (ví dụ: http://192.168.1.109:3000) để máy quản lý và điện thoại kết nối.
 
 [2] 2-Mo-Giao-Dien-In-Tem.bat
-    - Mở trực tiếp file giao diện in tem bằng trình duyệt Chrome/Edge (chế độ in thủ công A4 qua Ctrl+P).
+    - Mở trực tiếp giao diện in tem bằng trình duyệt Chrome/Edge.
 
 [3] 3-Tat-Tram-In.bat
     - Nhấp vào đây khi hết ca làm việc để tắt dịch vụ máy chủ in trên cổng 3000.
@@ -24,7 +40,7 @@ Bạn có thể copy toàn bộ thư mục này sang bất kỳ máy tính nào.
     - Nhấp vào đây để tự động kéo phiên bản mới nhất từ GitHub về máy tính.
 
 ------------------------------------------------------------------------
-2. IN TỪ ĐIỆN THOẠI QUA MẠNG NỘI BỘ KHO
+3. IN TỪ ĐIỆN THOẠI QUA MẠNG NỘI BỘ KHO
 ------------------------------------------------------------------------
 - Bước 1: Trên máy tính kho, mở "1-Khoi-Dong-Tram-In.bat".
 - Bước 2: Trên điện thoại (bắt chung WiFi với máy tính kho), mở Safari hoặc Chrome.
@@ -33,7 +49,7 @@ Bạn có thể copy toàn bộ thư mục này sang bất kỳ máy tính nào.
 - Bước 5: Bấm nút "GỬI IN TỚI MÁY IN", máy in tại kho sẽ tự động nhận lệnh và in ra tem ngay lập tức!
 
 ------------------------------------------------------------------------
-3. KHI GẶP SỰ CỐ MÁY IN - VÀO THƯ MỤC "tien-ich/"
+4. KHI GẶP SỰ CỐ MÁY IN - VÀO THƯ MỤC "tien-ich/"
 ------------------------------------------------------------------------
 Trong thư mục "tien-ich/", bạn sẽ tìm thấy các công cụ sửa lỗi nhanh:
 

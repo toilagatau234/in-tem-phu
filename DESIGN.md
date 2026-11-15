@@ -6,8 +6,10 @@ Quy tắc thiết kế chung. **Agent và người phát triển phải đọc f
 
 | Hạng mục | Quyết định |
 |---|---|
-| Người dùng | Toàn bộ nhân viên kho, máy tính để bàn, laptop & điện thoại |
-| Bố cục chung | **Header trên cùng:** Lưới chọn loại tem nằm **trung tâm**.<br>**Workspace 2 cột (Desktop):** Cột trái sát lề chứa bảng thông số & nút In; Cột phải hiển thị toàn bộ bản xem trước tờ A4 căn giữa hoàn hảo. |
+| Người dùng & Thiết bị | **Máy nhân viên (Server):** Máy tính bàn kho chạy server cổng 3000, kết nối USB với Canon LBP6030/6040/6018L (in A4 nhân viên).<br>**Máy quản lý (Client Desktop):** Mở web qua link máy chủ nhân viên, kết nối USB/Wi-Fi với Brother (in A4 quản lý).<br>**Điện thoại di động:** Bắt Wi-Fi kho gửi lệnh in tem cuộn từ xa. |
+| Cơ chế in ấn | **In giấy A4:** Bấm in trên máy tính Desktop nào thì in từ máy in của chính máy tính đó qua popup Chrome mặc định (`window.print()`). Tuyệt đối không gửi in A4 từ máy quản lý sang máy nhân viên.<br>**In tem cuộn:** Cả 2 máy tính dùng chung máy in tem cắm dây cáp mạng Ethernet vào Router Wi-Fi. |
+| Lộ trình máy in tem | Hiện tại: **Xprinter XP-365B** in tem cuộn 58×40mm.<br>Tương lai: Bổ sung máy **iPOS** (cắm Ethernet) in tem cuộn 58×40mm; chuyển máy **Xprinter** sang dùng khổ **100mm** in phiếu kiện chành xe. |
+| Bố cục chung | **Header trên cùng:** Lưới chọn loại tem nằm **trung tâm**.<br>**Workspace 2 cột (Desktop):** Cột trái sát lề chứa bảng thông số & nút In; Cột phải hiển thị toàn bộ bản xem trước căn giữa hoàn hảo. |
 | Kích cỡ hiển thị | Thoáng đãng, có khoảng thở trực quan: ô nhập 40px (mobile 46px), chip 32px (mobile 36px), bo góc 8px, khoảng cách trường 16px, lề thẻ 10-14px. |
 | Chế độ in | Hỗ trợ 2 chế độ:<br>1. **In Đồng Loạt 1 Loại** (nhập 1 lần in hàng loạt 10, 50, 100 tem cùng loại).<br>2. **In Ghép Nhiều Loại (Hỗn Hợp)**: Cho phép ghép nhiều loại hũ khác dung tích/quy cách vào chung 1 tờ A4 (VD: 1 tem 75ml, 2 tem 200ml, 3 tem 500ml...). |
 | Mật độ tem / tờ A4 | Hỗ trợ đầy đủ 5 mức: **6, 8, 10, 12, 14 tem / tờ A4** (tự động điều chỉnh font-size & line-height tương ứng, đảm bảo 100% không bị cắt chữ). |
@@ -116,3 +118,7 @@ Hệ thống tự động co giãn tỷ lệ font, padding và khoảng cách d�
 - **Nút "📋 Dán từ Clipboard (1-Chạm)":** Bấm 1 click là đọc ngay bộ nhớ tạm và điền tức thì.
 - **Bookmarklet 1-Click trên KiotViet:** Đính kèm mã JavaScript Bookmarklet vào thanh dấu trang trình duyệt Chrome, chỉ cần mở đơn trên KiotViet rồi bấm nút dấu trang là toàn bộ đơn hàng được tự động mở sang trang in tem mà không phải thao tác tay.
 - **Hỗ trợ URL Query String:** Tự động nạp thông tin qua link `?cat=shipping-label&hd=33922&rec=...&phone=...&addr=...&count=3`.
+
+### 5.4. Định hướng Phiếu Kiện Tem Cuộn Nhiệt Khổ 100mm (Kế hoạch nâng cấp Xprinter)
+- Khi xưởng triển khai máy in **iPOS** đảm nhận in tem phụ 58×40mm, máy **Xprinter** sẽ được chuyển đổi sang khổ tem cuộn nhiệt **khổ 100mm** (ví dụ 100×50mm, 100×60mm hoặc 100×75mm).
+- Bố cục tem cuộn 100mm giữ nguyên cấu trúc 2 vùng trực quan (Người nhận & Điểm đến bên trái / Kiện, HĐ, Người gửi bên phải), tối ưu tỷ lệ mm chuẩn sắc nét khi in nhiệt trực tiếp mà không cần cắt giấy thủ công từ tờ A4.

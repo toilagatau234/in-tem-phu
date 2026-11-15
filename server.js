@@ -375,6 +375,7 @@ function buildShippingParcelServerHTML(item, parcelIndex, totalParcels, isStorag
   const totalP = parseInt(totalParcels, 10) || 1;
   const border = item.border || 'solid';
   const hasSender = (item.shippingSenderMode !== 'none') && !!(sName || sPhone);
+  const isLongDest = (rAddr && rAddr.length > 30);
 
   const countHTML = (!isStorage && numbering)
     ? `<span class="pl-count-num">${parcelIndex}</span><span class="pl-count-of">/${totalP}</span>`
@@ -382,7 +383,7 @@ function buildShippingParcelServerHTML(item, parcelIndex, totalParcels, isStorag
         ? `<span class="pl-storage-badge-mini">TỔNG</span><span class="pl-count-num">${totalP}</span>`
         : `<span class="pl-count-num">${totalP}</span>`);
 
-  return `<div class="parcel-label${!hasSender ? ' no-sender' : ''}${isStorage ? ' storage-label' : ''}" data-border="${border}"${isStorage ? ' data-storage="true"' : ''}>
+  return `<div class="parcel-label${!hasSender ? ' no-sender' : ''}${isStorage ? ' storage-label' : ''}" data-border="${border}"${isStorage ? ' data-storage="true"' : ''}${isLongDest ? ' data-long-dest="true"' : ''}>
     <div class="pl-main">
       <div class="pl-header-row">
         <div class="pl-field-label">Người nhận</div>

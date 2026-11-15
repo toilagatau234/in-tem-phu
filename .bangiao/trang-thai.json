@@ -1,28 +1,48 @@
 {
-  "version": "2.0",
-  "task_id": "TASK-PRINT-MULTI-DEVICE-20261109",
-  "current_shift": "DONE",
-  "iteration": 4,
+  "version": "2.1",
+  "task_id": "TASK-FIX-6-ISSUES-20261115",
+  "current_shift": "4_REVIEWER",
+  "iteration": 1,
   "circuit_breaker": {
     "max_retries": 3,
+    "current_retries": 0,
     "triggered": false
   },
   "shifts": {
     "planner": {
       "status": "COMPLETED",
-      "timestamp": "2026-11-10T21:35:45+07:00"
+      "timestamp": "2026-11-15T16:38:40+07:00",
+      "deliverables": [
+        ".bangiao/ke-hoach.md",
+        ".bangiao/thiet-ke.md",
+        "tests/multi_fix_test.js"
+      ]
     },
     "coder": {
-      "status": "COMPLETED"
+      "status": "COMPLETED",
+      "timestamp": "2026-11-15T16:57:30+07:00",
+      "assigned_to": "Coder Agent",
+      "deliverables": [
+        "css/label.css",
+        "css/app.css",
+        "index.html",
+        "js/app.js",
+        "server.js",
+        ".bangiao/thay-doi.md"
+      ]
     },
     "tester": {
       "status": "COMPLETED",
-      "completed_at": "2026-11-10T23:34:52+07:00"
+      "completed_at": "2026-11-15T17:51:30+07:00",
+      "assigned_to": "Tester Agent",
+      "deliverables": [
+        "tests/.shift_test_suite.js",
+        ".bangiao/ket-qua-test.md"
+      ]
     },
     "reviewer": {
-      "status": "COMPLETED",
-      "verdict": "APPROVED",
-      "completed_at": "2026-11-10T23:42:30+07:00"
+      "status": "IN_PROGRESS",
+      "assigned_to": "Reviewer Agent"
     }
   }
 }

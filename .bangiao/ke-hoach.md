@@ -1,113 +1,159 @@
-# BẢN KẾ HOẠCH KIẾN TRÚC & ĐIỀU PHỐI (KE-HOACH.MD)
-> **Dự án:** Hệ thống In Tem Phụ Kho Hàng & Phiếu Kiện Chành Xe (Kho Đại Tài Lợi)  
-> **Phiên bản kiến trúc:** 2.0  
-> **Ca trực:** Ca 1 - Planner / Architect Agent  
-> **Trạng thái:** COMPLETED (Sẵn sàng bàn giao Ca 2 / Ca 3)
+# Kế Hoạch Triển Khai Kỹ Thuật (ARCHITECTURAL IMPLEMENTATION PLAN)
+*Phiên bản: V2.1 — Khắc phục 6 vấn đề in ấn & giao diện*
+*Người lập: Planner / Architect Agent (Ca 1)*
+*Ngày lập: 2026-11-15*
 
 ---
 
-## 1. TỔNG QUAN KIẾN TRÚC HỆ THỐNG (SYSTEM ARCHITECTURE)
+## 🎯 1. BỐI CẢNH & MỤC TIÊU DỰ ÁN
 
-Hệ thống được thiết kế theo mô hình **Hybrid Local-First Edge Architecture**:
-- **Tầng Client (Frontend):** 100% Offline Static HTML5/CSS3/Vanilla JS. Chạy mượt mà trực tiếp qua file local (`file:///`) hoặc máy chủ HTTP nội bộ. Không sử dụng thư viện ngoài, không CDN, không framework phức tạp để triệt tiêu phụ thuộc mạng Internet ngoài kho.
-- **Tầng Server (Local Hub):** Node.js Native HTTP Server (cổng 3000), tích hợp:
-  + **FIFO Print Queue:** Hàng đợi in tuần tự chống xung đột tài nguyên giữa nhiều thiết bị mobile/desktop.
-  + **Headless Chromium CDP Renderer:** Render mã HTML tem ra ảnh PNG độ phân giải cao (203 DPI, scale 3.125) để bảo đảm độ sắc nét pixel-perfect.
-  + **SSE (Server-Sent Events) Bus:** Đồng bộ tức thời trạng thái in giữa điện thoại nhân viên và màn hình máy tính kho.
-  + **PowerShell Print Bridge (`print_image.ps1`):** Điều khiển trực tiếp Windows Print Spooler (.NET `System.Drawing.Printing`), tự động khóa Bounds `228x157` và nhận diện hãng máy (Canon / Brother / Xprinter).
-  + **REST Diagnostic API:** Hỗ trợ giám sát từ xa (`/api/info`, `/api/remote-diag`, `/api/remote-fix`).
-
-```mermaid
-flowchart TD
-    subgraph ClientLayer["Tầng Thiết Bị Di Động & Máy Bàn"]
-        Mobile["📱 Điện thoại nhân viên (iOS/Android)"]
-        PC["💻 Máy tính bàn trạm in kho"]
-    end
-
-    subgraph ServerLayer["Tầng Máy Chủ Nội Bộ (Node.js Port 3000)"]
-        Router["HTTP Request Router & Static File Server"]
-        Queue["FIFO Print Queue (Giãn cách 200ms)"]
-        SSE["SSE Broadcaster (Đồng bộ thời gian thực)"]
-        CDP["Chromium Headless Renderer (203 DPI, scale 3.125)"]
-    end
-
-    subgraph HardwareLayer["Tầng Thiết Bị In Ấn Phần Cứng"]
-        PS["PowerShell Print Script (print_image.ps1)"]
-        Xprinter["🖨️ Xprinter XP-365B (Tem cuộn 58x40mm - IP/USB)"]
-        OfficePrinter["📄 Máy in A4 Canon LBP / Brother (A4 Grid & Phiếu kiện 196mm)"]
-    end
-
-    Mobile -->|"POST /api/print-job"| Router
-    PC -->|"GET / / SSE /api/events"| Router
-    Router --> Queue
-    Queue --> SSE
-    SSE -.->|"Broadcast Job Status"| PC
-    Queue --> CDP
-    CDP -->|"PNG Rendered"| PS
-    PS -->|"Landscape=false Bounds 228x157"| Xprinter
-    PS -->|"A4 Page Graphics"| OfficePrinter
-```
+Tiếp nhận yêu cầu từ người dùng với 6 lỗi/điểm cần tối ưu cấp bách trong hoạt động in tem kho:
+1. **Khử Header & Footer khi in A4 máy Brother/Canon**: Xóa triệt để thông tin rác `localhost:3000` và ngày giờ in ở đầu/chân trang giấy in A4 trên máy quản lý và máy nhân viên.
+2. **Khoảng cách các thẻ sidebar bị dính nhau**: Tách bạch khoảng cách các thẻ và trường nhập liệu trên sidebar trên cả giao diện Desktop và Điện thoại.
+3. **Bản xem trước A4 bị trống nhiều phía dưới**: Tối ưu chiều cao thẻ và khoảng cách các hàng thẻ trên tờ A4 để lấp đầy không gian trang, loại bỏ khoảng hụt 2-4cm ở chân trang A4.
+4. **Tab in ghép nhiều loại hiển thị sai danh mục**: Khi ở mục tem nhựa và phiếu kiện chành, tab "In ghép nhiều loại" bị kẹt ở form của hũ thuỷ tinh. Cần hiển thị đúng giao diện ghép hộp nhựa và ghép phiếu kiện.
+5. **Checkbox phiếu kiện mờ nhạt**: Cải tiến ô checkbox thành thẻ tương tác nổi bật, kích thước to, tương phản cao, dễ nhìn và dễ bấm khi thao tác bằng tay trong kho.
+6. **Địa chỉ dài làm vỡ layout phiếu kiện**: Tinh chỉnh bố cục thẻ phiếu kiện và dòng địa chỉ, tự động co giãn kích thước chữ khi địa chỉ dài (> 30 ký tự) để không làm vỡ khung thẻ hoặc cắt mất chữ.
 
 ---
 
-## 2. PHÂN TÍCH ĐÁNH ĐỔI KỸ THUẬT (TRADE-OFF ANALYSIS)
+## ⚖️ 2. PHÂN TÍCH TRADE-OFFS & QUYẾT ĐỊNH KIẾN TRÚC
 
-1. **Vanilla JS/CSS Tokens vs. UI Frameworks (React/Vue/Tailwind):**
-   - *Được:* Zero build step, mở là chạy ngay trên máy tính kho thế hệ cũ (RAM 4GB), không bao giờ hỏng npm build khi offline hoặc mất mạng, tốc độ nạp trang < 50ms.
-   - *Mất:* Phải tự quản lý DOM update thủ công trong `js/app.js`. Đánh đổi này hoàn toàn xứng đáng với môi trường kho bãi.
-2. **Headless Chrome Render ảnh PNG vs. Gửi lệnh RAW TSPL/ESC-POS:**
-   - *Được:* Tận dụng toàn bộ sức mạnh CSS Typography của trình duyệt (font chữ mịn, căn chỉnh mm chính xác tuyệt đối, hỗ trợ tiếng Việt có dấu hoàn hảo không bị vỡ font như nạp font nội bộ máy in nhiệt).
-   - *Mất:* Cần máy tính có sẵn Chrome hoặc Edge (đã giải quyết bằng hàm tự phát hiện `getBrowserPath()` fallback giữa Chrome và MS Edge).
-3. **PowerShell .NET GDI+ Printing vs. Node Third-party Native Addons (`node-printer`):**
-   - *Được:* Không cần build C++ bindings qua node-gyp (thường xuyên lỗi trên Windows), tương thích 100% mọi phiên bản Windows 10/11 có sẵn PowerShell 5.1+.
-   - *Mất:* Mở tiến trình PowerShell phụ trợ tốn khoảng 200-400ms mỗi lệnh (đã giải quyết bằng FIFO Queue xử lý tuần tự trơn tru).
+| Quyết định | Được gì (Gains) | Đánh đổi / Rủi ro (Trade-offs) | Giải pháp hóa giải |
+|---|---|---|---|
+| **Khử Header/Footer qua CSS `@page` & JS Title Hook** | Triệt tiêu header/footer Chromium một cách tự động mà không ép người dùng phải cấu hình lại máy in phức tạp | Driver Brother có thể có vùng lề cứng phần cứng | Kết hợp cả CSS `@page { size: A4; margin: 0; }`, tạm ẩn `document.title` trước in và bổ sung tooltip hướng dẫn 1-click cho người dùng máy Brother |
+| **Tăng chiều cao thẻ phiếu kiện A4 lấp đầy trang** | Bản xem trước và tờ giấy in ra đầy đặn, đẹp mắt, tận dụng tối đa diện tích giấy A4 | Nguy cơ thẻ bị nở chiều cao làm tràn sang trang A4 thứ 2 | Tính toán toán học chính xác: Tổng chiều cao N thẻ + khoảng cách = đúng 283mm - 285.5mm (vừa khít 285mm của A4), khóa `overflow: hidden` và `break-after: avoid` |
+| **Badge `[ GỬI VỀ ]` inline và auto-scale địa chỉ** | Địa chỉ dài xuống dòng sẽ tận dụng 100% bề ngang, không bị thụt lề lãng phí như flex row cũ | Cần tính toán font chữ khi địa chỉ ngắn vs dài | Địa chỉ ngắn giữ nguyên cỡ chữ 1.15em đậm nét; địa chỉ > 30 ký tự tự động gắn class `data-long-dest` hạ font 0.98em để vừa vặn 100% |
+| **Form in ghép đa danh mục (Multi-Category Mixed)** | Nhân viên ghép được cả các loại hộp nhựa và các đơn hàng khác nhau vào 1 tờ A4 | Cần quản lý cấu trúc dữ liệu `mixedItems` linh hoạt theo từng category | Mở rộng schema `mixedItems` hỗ trợ cờ `category`, render view tương ứng trong tab ghép |
 
 ---
 
-## 3. DANH MỤC FILE KHUNG & KIỂM THỬ ĐÃ KHỞI TẠO (SCAFFOLDING)
+## 🛑 3. DANH SÁCH BẢO VỆ TUYỆT ĐỐI (PROTECTED DENYLIST)
 
-| Đường Dẫn Tệp | Phân Loại | Vai Trò & Mô Tả |
-|---|---|---|
-| `tests/api_contract_test.js` | Test Contract Stub | Khung test suite độc lập cho Tester Agent kiểm thử hợp đồng HTTP API (`/api/info`, `/api/printers`, `/api/remote-diag`, `/api/print-job`). |
-| `tests/label_geometry_test.js` | Invariant Test Stub | Khung kiểm thử tự động xác minh các bất biến vật lý trong `css/label.css` (khổ 58x40mm, padding, font-size). |
-| `.bangiao/trang-thai.json` | Relay State | Theo dõi trạng thái ca trực và task ID. |
-| `.bangiao/thiet-ke.md` | Design Contract | Quy chuẩn giao diện, token và bố cục responsive. |
-| `.bangiao/thay-doi.md` | Changelog Template | Nhật ký thay đổi tối giản của Coder. |
-| `.bangiao/ket-qua-test.md` | Test Report Template | Mẫu báo cáo nghiệm thu kiểm thử của Tester. |
-| `.bangiao/danh-gia.md` | Audit & Gate Template | Bảng tiêu chí đánh giá nghiệm thu và Circuit Breaker của Reviewer. |
-
----
-
-## 4. DANH SÁCH BẢO VỆ TUYỆT ĐỐI (PROTECTED DENYLIST)
-
-Nghiêm cấm mọi Agent (Coder, Tester) tự ý thay đổi các tệp và thông số sau:
-1. **Thông số hình học tem cuộn 58x40mm (ĐÓNG BĂNG 100%):**
-   - `padding: 1.2mm 2.2mm 1.6mm 2.2mm;`
-   - `font-size: 6.5pt;`
-   - `line-height: 1.21;`
-   - `.title / .roll-label-title`: `font-size: 8.5pt; margin-bottom: 0.5mm;`
-   - `.body / .roll-label-body`: `gap: 0.32mm;`
-   - Chiều in: `Landscape = $false`, Bounds cố định `228 x 157`.
-2. **Nội dung văn bản pháp lý (`js/data.js`):** Thông tin tự công bố, tên công ty, địa chỉ nhà sản xuất / phân phối.
-3. **Quy tắc bảo mật IT kho (Quy tắc 12):** Tuyệt đối không đọc/sao chép/xóa tệp ngoài thư mục in ấn; không in trần mật khẩu / private keys; không can thiệp sâu vào tài khoản người dùng Windows.
-4. **Quy tắc ngôn ngữ script (.bat / .ps1):** 100% Tiếng Việt không dấu (Pure ASCII), dùng `REM` cho comment, không dùng `::`.
-5. **Bộ test độc lập của Tester (`tests/*`):** Coder không được sửa test để hợp thức hóa code lỗi.
+Coder Agent và các Agent tiếp theo **TUYỆT ĐỐI KHÔNG ĐƯỢC CHẠM VÀO / CHỈNH SỬA**:
+1. **Bố cục tem cuộn 58×40mm**:
+   - CẤM sửa các thông số: `padding: 1.2mm 2.2mm 1.6mm 2.2mm;`, `font-size: 6.5pt;`, `line-height: 1.21;`, `.roll-label-title: 8.5pt`, `width: 58mm; height: 40mm;`.
+   - CẤM đổi chiều xoay hoặc landscape của tem cuộn.
+2. **Quy tắc thuần văn bản & Offline**:
+   - CẤM thêm bất kỳ thư viện bên ngoài, CDN, npm package mới, font mạng.
+   - CẤM viết tiếng Việt có dấu vào các file `.bat` và `.ps1`.
+3. **Bộ test của Tester**:
+   - CẤM sửa các file test trong `tests/` để làm xanh bài test giả tạo.
 
 ---
 
-## 5. KỊCH BẢN KIỂM THỬ ĐỘC LẬP (DÀNH CHO TESTER AGENT)
+## 📋 4. CHI TIẾT CÁC TÁC VỤ CHO CODER AGENT (CA 2)
 
-### 5.1. Happy Path (Đường Dẫn Chuẩn)
-- **HP-01:** Khởi động server Node.js cổng 3000 -> `GET /api/info` trả về HTTP 200, JSON chứa `primaryIp`, `port: 3000`, `printers` hợp lệ.
-- **HP-02:** `GET /api/printers` trả về danh sách máy in thực tế trên Windows (nhận diện đúng Xprinter và Brother/Canon).
-- **HP-03:** Gửi lệnh `POST /api/print-job` với dữ liệu tem hũ thủy tinh (dung tích 200ml, quy cách 105 hũ/thùng, count=1) -> Trả về `success: true`, `jobId`, vị trí hàng đợi `queuePosition: 0`.
+### Nhiệm vụ 1: Triệt tiêu Header & Footer in A4 (Máy Brother & Canon)
+- **Tệp chỉnh sửa**: `css/label.css`, `index.html`, `js/app.js`.
+- **Thực hiện**:
+  1. Trong `css/label.css`: Khai báo quy tắc `@page`:
+     ```css
+     @page {
+       size: A4 portrait;
+       margin: 0mm;
+     }
+     @page :first { margin: 0mm; }
+     @page :left { margin: 0mm; }
+     @page :right { margin: 0mm; }
+     ```
+  2. Trong `js/app.js`:
+     - Trước khi gọi `window.print()`, tạm lưu `document.title` và gán `document.title = ''`.
+     - Lắng nghe `window.onafterprint` để khôi phục lại `document.title`.
+     - Đảm bảo thẻ `<style id="dynamic-page-style">` luôn được cập nhật đúng `@page { size: A4 portrait; margin: 0mm; }` khi chọn in A4.
+     - Hiển thị Toast hướng dẫn cho người dùng máy Brother: *"💡 Nếu trình duyệt còn nhớ header/footer, chỉ cần bỏ tích 'Tiêu đề và chân trang' trong cửa sổ in Chrome 1 lần duy nhất."*
 
-### 5.2. Boundary & Edge Cases (Biên & Ngoại Lệ Dữ Liệu)
-- **ED-01 (Số lượng cực đại):** Gửi `POST /api/print-job` với `count = 9999` -> Server phải xử lý an toàn không tràn bộ nhớ hoặc làm sập process.
-- **ED-02 (Chuỗi rỗng / Ký tự đặc biệt):** Gửi payload với `capacity = ""` hoặc ký tự HTML injection `<script>` -> Trình render xử lý an toàn, tự fallback về giá trị mặc định (`... ml`).
-- **ED-03 (Đồng thời đa thiết bị):** Gửi liên tiếp 5 lệnh `POST /api/print-job` trong 100ms -> Hàng đợi FIFO xếp thứ tự `queuePos` từ 1 đến 4, xử lý nhịp nhàng không xung đột cổng CDP.
+### Nhiệm vụ 2: Tối ưu khoảng thở Sidebar (Desktop & Mobile)
+- **Tệp chỉnh sửa**: `css/app.css`.
+- **Thực hiện**:
+  1. Bổ sung style cho các container nhóm trong sidebar:
+     ```css
+     #group-glass-jar,
+     #group-plastic-box,
+     #group-shipping-label {
+       display: flex;
+       flex-direction: column;
+       gap: 16px;
+     }
+     ```
+  2. Bổ sung gap và margin chuẩn giữa `.printer-selection-section`, `.panel-header`, các `.form-body`, `details.more-details` và `.actions-wrap`.
+  3. Trên thiết bị di động (`@media (max-width: 899px)`), kiểm tra và đảm bảo các ô nhập, nút bấm có padding và khoảng cách tối thiểu 12-16px, không dính sát viền hay dính lên nhau.
 
-### 5.3. Negative Cases (Trường Hợp Lỗi Bắt Buộc Bắt Được)
-- **NC-01 (Payload rỗng / Sai cú pháp):** Gửi chuỗi không phải JSON tới `/api/print-job` -> Trả về HTTP 400 và `{ success: false, error: ... }`.
-- **NC-02 (Action không hợp lệ):** Gửi `POST /api/remote-fix` với `{ "action": "malicious_command" }` -> Trả về thông báo từ chối `Hành động không hợp lệ`, không thực thi lệnh hệ thống.
-- **NC-03 (Xung đột cổng):** Khởi chạy server khi cổng 3000 đã có tiến trình khác chiếm dụng -> Server bắt sự kiện `EADDRINUSE`, log cảnh báo thân thiện và tự retry sau 1.5s thay vì crash ngay lập tức.
+### Nhiệm vụ 3: Tối ưu chiều cao bản xem trước và trang in A4 (Khử trống đáy)
+- **Tệp chỉnh sửa**: `css/label.css`.
+- **Thực hiện**:
+  1. Tinh chỉnh chiều cao và gap của Phiếu Kiện Chành Xe (`.parcel-strip-grid`):
+     - Mật độ 5 thẻ (`data-per-page="5"`): Thẻ cao `53.5mm`, gap `4.5mm`.
+     - Mật độ 6 thẻ (`data-per-page="6"`): Thẻ cao `44mm`, gap `4mm`.
+     - Mật độ 7 thẻ (`data-per-page="7"`): Thẻ cao `37.5mm`, gap `3.5mm`.
+     - Mật độ 8 thẻ (`data-per-page="8"` - Chuẩn kho): Thẻ cao `33mm`, gap `3mm` (Tổng = 285mm khít đẹp).
+     - Mật độ 9 thẻ (`data-per-page="9"`): Thẻ cao `29.5mm`, gap `2.5mm`.
+     - Mật độ 10 thẻ (`data-per-page="10"`): Thẻ cao `26.5mm`, gap `2mm`.
+  2. Tinh chỉnh `.label-grid` (tem 2 cột hũ & hộp):
+     - Thêm `align-content: space-between` hoặc điều chỉnh nhẹ chiều cao tem và gap các hàng để lấp đầy tờ A4 một cách cân đối, không bị dồn cục ở trên cùng.
+
+### Nhiệm vụ 4: Cập nhật Tab In Ghép Đa Danh Mục (Hộp Nhựa & Phiếu Kiện)
+- **Tệp chỉnh sửa**: `index.html`, `js/app.js`, `css/app.css`.
+- **Thực hiện**:
+  1. Trong `index.html`:
+     - Tách `#section-mixed-mode` thành 3 khối giao diện riêng biệt:
+       + `#mixed-group-glass`: Form thêm hũ thuỷ tinh (dung tích, quy cách, chips).
+       + `#mixed-group-plastic`: Form thêm hộp nhựa (chọn mã hộp, kích thước, quy cách, số lượng tem).
+       + `#mixed-group-shipping`: Form thêm đơn kiện vào danh sách in ghép trên tờ A4 (Mã HĐ, Khách hàng, SĐT, Điểm đến, Số kiện).
+  2. Trong `js/app.js`:
+     - Khi chuyển category hoặc mode, tự động ẩn/hiện đúng form nhóm tương ứng.
+     - Cập nhật tiêu đề sidebar: "Ghép Nhiều Loại Hũ", "Ghép Nhiều Mã Hộp Nhựa", "Ghép Nhiều Đơn Kiện".
+     - Xử lý thêm item vào `mixedItems` cho Hộp nhựa và Phiếu kiện:
+       + Khi ở Hộp nhựa: Lưu `{ type: 'plastic-box', code, size, packing, packUnit, count }` và render đúng mẫu tem hộp nhựa GPPS khi in ghép.
+       + Khi ở Phiếu kiện: Lưu `{ type: 'shipping-label', orderCode, receiverName, receiverPhone, receiverAddress, count }` và render các thẻ phiếu kiện tương ứng.
+
+### Nhiệm vụ 5: Thiết kế lại Checkbox Phiếu Kiện Nổi Bật
+- **Tệp chỉnh sửa**: `index.html`, `css/app.css`.
+- **Thực hiện**:
+  1. Thay thế 2 checkbox HTML trần cũ bằng thẻ **Custom Checkbox Card**:
+     - Thẻ bọc có viền bo tròn 8px, nền nhẹ `var(--surface-2)`, padding `10px 12px`.
+     - Ô vuông checkbox kích thước `22px x 22px`, viền `2px solid var(--border-strong)`.
+     - Khi được chọn: nền chuyển xanh `var(--accent)`, hiển thị dấu tích trắng đậm nét rõ ràng.
+     - Tiêu đề chữ đậm `13px`, tương phản cao, dễ nhìn từ cự ly xa hoặc trong kho tối.
+     - Toàn bộ vùng thẻ có thể click để toggle trạng thái.
+
+### Nhiệm vụ 6: Xử lý Địa Chỉ Gửi Hàng Dài Chống Vỡ Layout
+- **Tệp chỉnh sửa**: `css/label.css`, `js/app.js`, `server.js`.
+- **Thực hiện**:
+  1. Bố cục `.pl-dest`:
+     - Badge `[ GỬI VỀ ]` được hiển thị dạng inline-block hoặc flex tối ưu để khi văn bản địa chỉ xuống dòng, dòng thứ 2 và thứ 3 sẽ chạy từ sát lề trái, tiết kiệm tối đa diện tích bề ngang thay vì bị thụt lề phí phạm.
+  2. Trong `js/app.js` và `server.js`:
+     - Kiểm tra độ dài địa chỉ: Nếu `receiverAddress.length > 30`, tự động thêm thuộc tính/class `data-long-dest="true"` vào thẻ `.parcel-label`.
+  3. Trong `css/label.css`:
+     - Khai báo quy tắc cho `.parcel-label[data-long-dest="true"]`:
+       + Giảm nhẹ padding của `.pl-main` (từ `0.6em` xuống `0.4em`).
+       + Giảm cỡ chữ `.pl-phone` (từ `1.95em` xuống `1.75em`).
+       + Giảm cỡ chữ `.pl-dest-val` (từ `1.22em` xuống `1.05em` hoặc `0.98em`), `line-height: 1.15`.
+     - Đảm bảo địa chỉ dài 2-3 dòng vẫn nằm gọn gàng 100% trong khung thẻ, không bị cắt chữ, không tràn lề.
+
+---
+
+## 🧪 5. KỊCH BẢN KIỂM THỬ ĐỘC LẬP CHO TESTER AGENT (CA 3)
+
+Tester Agent sẽ căn cứ vào các kịch bản sau để kiểm tra:
+
+### 1. Kịch bản Happy Path:
+- In A4 với Canon/Brother: Trang in không có thông tin URL `localhost:3000` hay ngày giờ ở góc trên/dưới.
+- Xem trước tờ A4 phiếu kiện với 8 thẻ: Toàn bộ 8 thẻ phân bổ đều đặn từ đầu trang đến chân trang A4, lề đáy cân đối ~6mm, không còn khoảng trống lớn 3-4cm.
+- Chuyển sang danh mục "Chai / Hộp nhựa" và bấm tab "In Ghép Nhiều Loại": Giao diện hiển thị đúng form chọn mã hộp nhựa, kích thước, quy cách (hộp/cây, cây/kiện). Thêm 2 mã hộp khác nhau vào danh sách, bản xem trước render chính xác 2 mã hộp nhựa trên cùng tờ A4.
+- Chuyển sang danh mục "Phiếu kiện chành xe": 2 ô checkbox ("Đánh số kiện theo bộ" và "In thêm 1 phiếu kẹp HĐ lưu kho") hiển thị to rõ, dạng thẻ nổi bật, bấm vào bất kỳ đâu trên thẻ đều kích hoạt bật/tắt chính xác.
+- Nhập địa chỉ người nhận dài 45 ký tự: *"Số 123 Nguyễn Thị Thập, P. Tân Phú, Quận 7, TP. Hồ Chí Minh (Gần chợ Tân Mỹ)"*: Thẻ phiếu kiện tự động điều chỉnh cỡ chữ, địa chỉ xuống dòng gọn gàng, không bị tràn ra ngoài viền thẻ và không bị cắt chữ.
+
+### 2. Kịch bản Boundary & Edge Cases:
+- Địa chỉ cực dài (hơn 80 ký tự): Thẻ phiếu kiện giữ vững kích thước, không bị vỡ bố cục, chữ địa chỉ thu nhỏ vừa vặn và không tràn sang trang thứ 2.
+- In phiếu kiện với số lượng 1 kiện, 5 kiện, 8 kiện, 10 kiện trên A4: Mỗi trang đều giữ nguyên kích thước chuẩn, phân trang chính xác.
+- Đổi qua lại giữa các tab danh mục liên tục: Dữ liệu form không bị mất, các trường hiển thị đúng danh mục hiện tại.
+- Kích thước màn hình điện thoại (360px, 390px, 412px): Các thẻ trong sidebar có khoảng cách đều đặn 14-16px, không bị dính cục hoặc đè lên nhau.
+
+### 3. Kịch bản Negative Cases & Regression:
+- Bất biến tem cuộn 58×40mm: Chuyển sang máy in Xprinter, in tem cuộn hũ thuỷ tinh và hộp nhựa -> Chạy test `tests/label_geometry_test.js` phải PASS 100%, không bị lệch 1 pixel nào so với chuẩn đóng băng.
+- Chạy toàn bộ test suite:
+  `node tests/label_geometry_test.js`
+  `node tests/storage_slip_test.js`
+  `node tests/multi_fix_test.js`
+  Tất cả phải đạt kết quả `PASS`.
