@@ -969,6 +969,41 @@ svg.icon {
   cursor: not-allowed;
 }
 
+.btn-cancel-print {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: 1.5px solid var(--danger);
+  border-radius: var(--radius);
+  font-family: var(--font);
+  font-size: var(--text-base);
+  font-weight: var(--weight-strong);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: all var(--dur) var(--ease);
+}
+
+.btn-cancel-print:hover {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.btn-cancel-print.is-active-printing {
+  background: var(--danger);
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(210, 45, 45, 0.28);
+}
+
+.btn-cancel-print:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 /* ==========================================================================
    3. CỘT PHẢI: XEM TRƯỚC TỜ A4 CĂN GIỮA & PHÂN TÁCH RÕ RÀNG
    ========================================================================== */

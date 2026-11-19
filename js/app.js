@@ -1682,6 +1682,12 @@
       }
     }
 
+    var cancelBtn = $('cancel-print-btn');
+    if (cancelBtn) {
+      var showCancel = isXp && (state.category !== 'shipping-label') && (location.protocol.startsWith('http') || window.__SERVER_AVAILABLE__);
+      cancelBtn.style.display = showCancel ? 'inline-flex' : 'none';
+    }
+
     renderPreviewSheets();
     updateAllChips();
     saveState();
@@ -2387,6 +2393,14 @@
       });
     }
 
+    // Nút dừng & hủy khẩn cấp lệnh in tem cuộn
+    var cancelBtn = $('cancel-print-btn');
+    if (cancelBtn) {
+      cancelBtn.addEventListener('click', function () {
+        cancelPrintJobsOnServer();
+      });
+    }
+
     // Phím tắt Ctrl + P
     window.addEventListener('keydown', function (e) {
       if ((e.ctrlKey || e.metaKey) && e.key === 'p') {
@@ -2482,6 +2496,7 @@
         printBtn.disabled = false;
         printBtn.innerHTML = originalHTML;
         if (data.success) {
+          setRollPrintingActive(true);
           var readyRoll = Array.isArray(state.readyRollPrinters) ? state.readyRollPrinters : [];
           var rollDesc = (readyRoll.length >= 2 && (state.rollDispatchMode === 'auto' || !state.rollDispatchMode))
             ? ('2 máy song song (' + readyRoll.join(' + ') + ')')
@@ -2502,6 +2517,47 @@
         printBtn.disabled = false;
         printBtn.innerHTML = originalHTML;
         showToast('❌ Mất kết nối tới máy tính! Vui lòng kiểm tra lại cùng mạng Wi-Fi.', 5000);
+      });
+  }
+
+  function setRollPrintingActive(isActive) {
+    var cancelBtn = $('cancel-print-btn');
+    if (!cancelBtn) return;
+    if (isActive) {
+      cancelBtn.classList.add('is-active-printing');
+    } else {
+      cancelBtn.classList.remove('is-active-printing');
+    }
+  }
+
+  function cancelPrintJobsOnServer() {
+    var cancelBtn = $('cancel-print-btn');
+    if (!cancelBtn) return;
+    var originalHTML = cancelBtn.innerHTML;
+    cancelBtn.disabled = true;
+    cancelBtn.innerHTML = '<span>⏳ Đang dừng &amp; xóa hàng đợi in...</span>';
+
+    var cancelUrl = (window.__SERVER_API_URL__ || '') + '/api/cancel-print';
+    fetch(cancelUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}'
+    })
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        cancelBtn.disabled = false;
+        cancelBtn.innerHTML = originalHTML;
+        setRollPrintingActive(false);
+        if (data && data.success) {
+          showToast('🛑 <b>' + (data.message || 'Đã dừng và hủy lệnh in!') + '</b>', 5000);
+        } else {
+          showToast('⚠️ Không thể hủy lệnh in: ' + ((data && data.error) || 'Lỗi không rõ'), 5000);
+        }
+      })
+      .catch(function () {
+        cancelBtn.disabled = false;
+        cancelBtn.innerHTML = originalHTML;
+        showToast('❌ Mất kết nối tới trạm in khi gửi lệnh dừng!', 5000);
       });
   }
 
@@ -2551,44 +2607,6 @@
             '</div>';
           }
 
-          // Lắng nghe lệnh in từ điện thoại qua Server-Sent Events (SSE)
-          if (window.EventSource) {
-            var evtSource = new EventSource('/api/events');
-            evtSource.onmessage = function (e) {
-              try {
-                var packet = JSON.parse(e.data);
-                if (packet.type === 'PRINT_COMMAND' && packet.data) {
-                  // Chỉ phát âm báo và thông báo toast nhận lệnh từ xa
-                  playBeep();
-                  var d = packet.data;
-                  var desc = (d.category === 'shipping-label')
-                    ? ((d.shippingParcelCount || 1) + ' kiện HĐ ' + (d.shippingOrderCode || '---'))
-                    : ((d.category === 'plastic-box')
-                      ? ((d.count || 1) + ' tem Hộp ' + (d.plasticCode || 'GPPS'))
-                      : ((d.count || 1) + ' tem Hũ ' + (d.capacity || '') + 'ml'));
-                  var isCanon = (d.printer === 'canon' || d.printer === 'a4' || d.printer === 'brother');
-                  var pName = isCanon ? ((state.a4Brand || 'Canon') + ' A4') : 'Xprinter 58×40';
-
-                  if (packet.queuePosition > 0) {
-                    showToast('📥 <b>Lệnh in #' + (packet.jobId || '') + ' (' + desc + ')</b> đã vào hàng đợi máy in ' + pName + '<br>Sẽ tự động in nối tiếp...', 5000);
-                  } else {
-                    showToast('🖨️ <b>Nhận Lệnh in #' + (packet.jobId || '') + ' (' + desc + ')</b> từ xa<br>Máy in ' + pName + ' đang tự động in trực tiếp...', 5000);
-                  }
-                } else if (packet.type === 'PRINT_STATUS') {
-                  if (packet.status === 'FALLBACK' && packet.fallbackWarning) {
-                    showToast('🛡️ <b>Dự phòng Lệnh #' + packet.jobId + ':</b><br>' + packet.fallbackWarning, 5500);
-                  } else if (packet.status === 'PRINTING' && packet.summary && (packet.strategy === 'split_even' || packet.strategy === 'dynamic_mixed_pool')) {
-                    showToast('⚡ <b>Đang in song song Lệnh #' + packet.jobId + ':</b><br>' + packet.summary, 5000);
-                  } else if (packet.status === 'SUCCESS') {
-                    var sumLine = packet.summary ? ('<br>' + packet.summary) : '';
-                    showToast('✅ <b>Lệnh in #' + packet.jobId + ' đã in xong!</b>' + sumLine + (packet.remainingInQueue > 0 ? '<br>Tiếp tục in lệnh kế tiếp...' : ''), 4500);
-                  } else if (packet.status === 'ERROR') {
-                    showToast('⚠️ <b>Lệnh in #' + packet.jobId + ' gặp lỗi:</b> ' + (packet.error || ''), 5000);
-                  }
-                }
-              } catch (err) {}
-            };
-          }
         } else {
           if (window.__IS_REMOTE_DESKTOP__ && headerSync) {
             headerSync.innerHTML = '<div class="header-sync-badge no-print" title="In A4 dùng máy in tại máy tính này; in tem cuộn gửi về Xprinter qua mạng LAN">' +
@@ -2598,6 +2616,59 @@
             '</div>';
           }
           syncUI(false);
+        }
+
+        // Lắng nghe trạng thái in & dừng hủy khẩn cấp qua SSE cho mọi thiết bị (Server, Máy quản lý, Điện thoại)
+        if (isHttp && window.EventSource) {
+          var evtSource = new EventSource('/api/events');
+          evtSource.onmessage = function (e) {
+            try {
+              var packet = JSON.parse(e.data);
+              if (packet.type === 'PRINT_COMMAND' && packet.data) {
+                setRollPrintingActive(true);
+                if (isServerHost) {
+                  playBeep();
+                  var d = packet.data;
+                  var desc = (d.category === 'shipping-label')
+                    ? ((d.shippingParcelCount || 1) + ' kiện HĐ ' + (d.shippingOrderCode || '---'))
+                    : ((d.category === 'plastic-box')
+                      ? ((d.count || 1) + ' tem Hộp ' + (d.plasticCode || 'GPPS'))
+                      : ((d.count || 1) + ' tem Hũ ' + (d.capacity || '') + 'ml'));
+                  var isCanon = (d.printer === 'canon' || d.printer === 'a4' || d.printer === 'brother');
+                  var pName = isCanon ? ((state.a4Brand || 'Canon') + ' A4') : 'Tem cuộn 58×40';
+
+                  if (packet.queuePosition > 0) {
+                    showToast('📥 <b>Lệnh in #' + (packet.jobId || '') + ' (' + desc + ')</b> đã vào hàng đợi ' + pName + '<br>Sẽ tự động in nối tiếp...', 5000);
+                  } else {
+                    showToast('🖨️ <b>Nhận Lệnh in #' + (packet.jobId || '') + ' (' + desc + ')</b><br>' + pName + ' đang tự động in...', 5000);
+                  }
+                }
+              } else if (packet.type === 'PRINT_STATUS') {
+                if (packet.status === 'FALLBACK' && packet.fallbackWarning) {
+                  showToast('🛡️ <b>Dự phòng Lệnh #' + packet.jobId + ':</b><br>' + packet.fallbackWarning, 5500);
+                } else if (packet.status === 'PRINTING') {
+                  setRollPrintingActive(true);
+                  if (isServerHost && packet.summary && (packet.strategy === 'split_even' || packet.strategy === 'dynamic_mixed_pool')) {
+                    showToast('⚡ <b>Đang in song song Lệnh #' + packet.jobId + ':</b><br>' + packet.summary, 5000);
+                  }
+                } else if (packet.status === 'CANCELLED') {
+                  setRollPrintingActive(false);
+                  showToast('🛑 <b>Đã dừng và hủy lệnh in!</b><br>Đã xóa hàng đợi in trên trạm in.', 4500);
+                } else if (packet.status === 'SUCCESS') {
+                  if (!packet.remainingInQueue) setRollPrintingActive(false);
+                  if (isServerHost) {
+                    var sumLine = packet.summary ? ('<br>' + packet.summary) : '';
+                    showToast('✅ <b>Lệnh in #' + packet.jobId + ' đã in xong!</b>' + sumLine + (packet.remainingInQueue > 0 ? '<br>Tiếp tục in lệnh kế tiếp...' : ''), 4500);
+                  }
+                } else if (packet.status === 'ERROR') {
+                  if (!packet.remainingInQueue) setRollPrintingActive(false);
+                  if (isServerHost) {
+                    showToast('⚠️ <b>Lệnh in #' + packet.jobId + ' gặp lỗi:</b> ' + (packet.error || ''), 5000);
+                  }
+                }
+              }
+            } catch (err) {}
+          };
         }
       })
       .catch(function () {});

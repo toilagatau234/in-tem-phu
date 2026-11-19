@@ -14,7 +14,13 @@ const {
   selectSingleRollPrinter,
   getInstalledPrinters,
   getReadyRollPrinters,
-  buildRollHtmlForItem
+  buildRollHtmlForItem,
+  renderHtmlToPng,
+  getBrowserPath,
+  createJobContext,
+  isJobCancelled,
+  cancelAllPrintJobs,
+  server
 } = require('../server.js');
 
 console.log('--- RUNNING PARALLEL ROLL PRINTING TESTS ---');
@@ -182,6 +188,43 @@ console.log('✓ Mixed plastic-box HTML builder check passed');
     );
     assert.ok(out.includes('Bounds: 228x157'), `Bounds ${testPrinterName} phải là 228x157, nhận được: ${out}`);
     console.log(`✓ Print preview geometry check passed (${testPrinterName} -> Bounds: 228x157)`);
+
+    // 11. Kiểm tra dừng & hủy lệnh in đang chạy + POST /api/cancel-print + SSE CANCELLED
+    const browser = getBrowserPath();
+    const ctx = createJobContext(9991);
+    assert.strictEqual(isJobCancelled(ctx), false);
+    const renderPromise = renderHtmlToPng(htmlPlasticItem, browser, ctx);
+    setTimeout(() => cancelAllPrintJobs(true), 50);
+    let caughtCancel = false;
+    try {
+      await renderPromise;
+    } catch (e) {
+      caughtCancel = !!(e && e.isCancelled);
+    }
+    assert.ok(caughtCancel, 'renderHtmlToPng phải bị hủy ngay khi cancelAllPrintJobs được gọi');
+    assert.strictEqual(isJobCancelled(ctx), true);
+    console.log('✓ In-flight job cancellation aborted Chrome render immediately');
+
+    await new Promise((resolve, reject) => {
+      server.listen(0, '127.0.0.1', async () => {
+        const port = server.address().port;
+        try {
+          const cancelRes = await fetch(`http://127.0.0.1:${port}/api/cancel-print`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}'
+          }).then(r => r.json());
+          assert.strictEqual(cancelRes.success, true, 'POST /api/cancel-print phải trả success=true');
+          console.log('✓ Real HTTP POST /api/cancel-print endpoint check passed');
+          resolve();
+        } catch (err) {
+          reject(err);
+        } finally {
+          server.close();
+        }
+      });
+    });
+
     console.log('--- ALL PARALLEL ROLL PRINTING TESTS PASSED ---');
   } catch (err) {
     console.error('❌ Test failed:', err);

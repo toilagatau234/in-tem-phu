@@ -257,9 +257,52 @@ function allocateFreePort() {
   });
 }
 
-function execFileAsync(command, args, options = {}) {
+class JobCancelledError extends Error {
+  constructor(message = 'Lệnh in đã được dừng và hủy bởi người dùng.') {
+    super(message);
+    this.name = 'JobCancelledError';
+    this.isCancelled = true;
+  }
+}
+
+const activePrintJobs = new Map();
+let cancelEpoch = 0;
+
+function createJobContext(jobId) {
+  const ctx = {
+    id: jobId,
+    epoch: cancelEpoch,
+    cancelled: false,
+    childProcs: new Set()
+  };
+  activePrintJobs.set(jobId, ctx);
+  return ctx;
+}
+
+function isJobCancelled(ctx) {
+  return !!(ctx && (ctx.cancelled || ctx.epoch !== cancelEpoch));
+}
+
+function killProcessTree(proc) {
+  if (!proc) return;
+  try { proc.kill(); } catch (e) {}
+  if (process.platform === 'win32' && proc.pid) {
+    try {
+      execFile('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { windowsHide: true }, () => {});
+    } catch (e) {}
+  }
+}
+
+function execFileAsync(command, args, options = {}, jobCtx = null) {
+  if (isJobCancelled(jobCtx)) {
+    return Promise.reject(new JobCancelledError());
+  }
   return new Promise((resolve, reject) => {
-    execFile(command, args, Object.assign({ encoding: 'utf-8', windowsHide: true }, options), (err, stdout, stderr) => {
+    const child = execFile(command, args, Object.assign({ encoding: 'utf-8', windowsHide: true }, options), (err, stdout, stderr) => {
+      if (jobCtx) jobCtx.childProcs.delete(child);
+      if (isJobCancelled(jobCtx)) {
+        return reject(new JobCancelledError());
+      }
       if (err) {
         const detail = (stderr || stdout || err.message || '').trim();
         reject(new Error(detail || err.message));
@@ -267,11 +310,18 @@ function execFileAsync(command, args, options = {}) {
         resolve({ stdout, stderr });
       }
     });
+    if (jobCtx && child) {
+      jobCtx.childProcs.add(child);
+      if (isJobCancelled(jobCtx)) {
+        killProcessTree(child);
+      }
+    }
   });
 }
 
 // Render HTML tem cuon 58x40mm sang anh PNG (tach rieng de chia 1 anh cho nhieu may in)
-async function renderHtmlToPng(htmlContent, browserPath) {
+async function renderHtmlToPng(htmlContent, browserPath, jobCtx = null) {
+  if (isJobCancelled(jobCtx)) throw new JobCancelledError();
   if (!browserPath) {
     throw new Error('Không tìm thấy Google Chrome hoặc Microsoft Edge trên máy tính để render tem.');
   }
@@ -294,6 +344,7 @@ async function renderHtmlToPng(htmlContent, browserPath) {
     '--no-sandbox'
   ]);
   chromeProc.on('error', (err) => { spawnErr = err; });
+  if (jobCtx) jobCtx.childProcs.add(chromeProc);
 
   try {
     const fileUrl = 'file:///' + tempHtml.replace(/\\/g, '/');
@@ -302,10 +353,12 @@ async function renderHtmlToPng(htmlContent, browserPath) {
     // Thử kết nối vào CDP của trình duyệt (thử lại tối đa 7 giây để an toàn khi 2 Chrome khởi chạy cùng lúc)
     let tabData = null;
     for (let attempt = 0; attempt < 28; attempt++) {
+      if (isJobCancelled(jobCtx)) throw new JobCancelledError();
       if (spawnErr) {
         throw new Error(`Lỗi khởi động ${path.basename(browserPath)}: ${spawnErr.message}`);
       }
       await new Promise(r => setTimeout(r, 250));
+      if (isJobCancelled(jobCtx)) throw new JobCancelledError();
       try {
         const res = await fetch(targetUrl, { method: 'PUT' });
         if (res.ok) {
@@ -317,6 +370,7 @@ async function renderHtmlToPng(htmlContent, browserPath) {
       }
     }
 
+    if (isJobCancelled(jobCtx)) throw new JobCancelledError();
     if (!tabData || !tabData.webSocketDebuggerUrl) {
       throw new Error(`Trình duyệt ${path.basename(browserPath)} không phản hồi cổng CDP ${cdpPort}.`);
     }
@@ -350,6 +404,11 @@ async function renderHtmlToPng(htmlContent, browserPath) {
     });
     await new Promise(r => setTimeout(r, 150));
 
+    if (isJobCancelled(jobCtx)) {
+      try { ws.close(); } catch (e) {}
+      throw new JobCancelledError();
+    }
+
     const shot = await send('Page.captureScreenshot', {
       format: 'png',
       clip: { x: 0, y: 0, width: 219, height: 151, scale: 3.125 }
@@ -359,14 +418,16 @@ async function renderHtmlToPng(htmlContent, browserPath) {
     try { ws.close(); } catch (e) {}
     return tempPng;
   } finally {
-    try { chromeProc.kill(); } catch (e) {}
+    if (jobCtx) jobCtx.childProcs.delete(chromeProc);
+    killProcessTree(chromeProc);
     try { fs.unlinkSync(tempHtml); } catch (e) {}
     try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch (e) {}
   }
 }
 
 // Gui anh PNG da render toi may in cu the bang PowerShell (bat dong bo de chay song song)
-async function spoolPngToPrinter(pngPath, copies, printerName, psScript, totalCount, startNumber, paperMode = 'roll58x40') {
+async function spoolPngToPrinter(pngPath, copies, printerName, psScript, totalCount, startNumber, paperMode = 'roll58x40', jobCtx = null) {
+  if (isJobCancelled(jobCtx)) throw new JobCancelledError();
   const safeCopies = Math.max(1, parseInt(copies, 10) || 1);
   const safeTotal = Math.max(safeCopies, parseInt(totalCount, 10) || safeCopies);
   const safeStart = Math.max(1, parseInt(startNumber, 10) || 1);
@@ -382,14 +443,15 @@ async function spoolPngToPrinter(pngPath, copies, printerName, psScript, totalCo
     '-ShowNumbering', '1',
     '-PaperMode', paperMode
   ];
-  await execFileAsync('powershell', args, { timeout: 30000 });
+  await execFileAsync('powershell', args, { timeout: 30000 }, jobCtx);
 }
 
 // Hàm render và in tem hàng loạt siêu tốc bằng Chrome / Edge Headless + PowerShell
-async function renderAndPrintBulk(htmlContent, copies, printerName, psScript, browserPath, totalCount, startNumber) {
-  const tempPng = await renderHtmlToPng(htmlContent, browserPath);
+async function renderAndPrintBulk(htmlContent, copies, printerName, psScript, browserPath, totalCount, startNumber, jobCtx = null) {
+  const tempPng = await renderHtmlToPng(htmlContent, browserPath, jobCtx);
   try {
-    await spoolPngToPrinter(tempPng, copies, printerName, psScript, totalCount, startNumber, 'roll58x40');
+    if (isJobCancelled(jobCtx)) throw new JobCancelledError();
+    await spoolPngToPrinter(tempPng, copies, printerName, psScript, totalCount, startNumber, 'roll58x40', jobCtx);
   } finally {
     try { fs.unlinkSync(tempPng); } catch (e) {}
   }
@@ -1020,8 +1082,9 @@ function withPrinterLock(printerName, taskFn) {
   return next;
 }
 
-// Hàm in ấn tự động trên máy tính (hỗ trợ song song 2 máy cuộn + tách riêng luồng A4)
-async function executePrintJob(jobData, jobId = 0) {
+// Hàm in ấn tự động trên máy tính (hỗ trợ song song 2 máy cuộn + hủy lệnh khẩn cấp + tách riêng luồng A4)
+async function executePrintJob(jobData, jobId = 0, jobCtx = null) {
+  if (isJobCancelled(jobCtx)) throw new JobCancelledError();
   const timestamp = new Date().toLocaleTimeString('vi-VN');
   const needRescan = !cachedPrinters || !Array.isArray(cachedPrinters.rollPrinters) || cachedPrinters.rollPrinters.length < 2;
   const detected = getInstalledPrinters(needRescan);
@@ -1032,6 +1095,7 @@ async function executePrintJob(jobData, jobId = 0) {
   if (isA4 || jobData.category === 'shipping-label') {
     const printerName = jobData.targetPrinter || detected.a4Printer;
     return withPrinterLock(printerName, async () => {
+      if (isJobCancelled(jobCtx)) throw new JobCancelledError();
       if (jobData.category === 'shipping-label') {
         const totalP = parseInt(jobData.shippingParcelCount, 10) || 1;
         const orderCode = jobData.shippingOrderCode || '33922';
@@ -1045,15 +1109,16 @@ async function executePrintJob(jobData, jobId = 0) {
       if (!isMixed) {
         const count = parseInt(jobData.count, 10) || 1;
         const htmlContent = buildRollHtmlForItem(jobData, null);
-        await renderAndPrintBulk(htmlContent, count, printerName, psScript, browserPath, count, 1);
+        await renderAndPrintBulk(htmlContent, count, printerName, psScript, browserPath, count, 1, jobCtx);
         return { success: true, count, printer: printerName, summary: `${printerName}: ${count} tem` };
       }
       const totalMixedCount = jobData.mixedItems.reduce((sum, item) => sum + (parseInt(item.count, 10) || 1), 0);
       let currentStart = 1;
       for (const item of jobData.mixedItems) {
+        if (isJobCancelled(jobCtx)) throw new JobCancelledError();
         const itemCount = parseInt(item.count, 10) || 1;
         const htmlContent = buildRollHtmlForItem(jobData, item);
-        await renderAndPrintBulk(htmlContent, itemCount, printerName, psScript, browserPath, totalMixedCount, currentStart);
+        await renderAndPrintBulk(htmlContent, itemCount, printerName, psScript, browserPath, totalMixedCount, currentStart, jobCtx);
         currentStart += itemCount;
       }
       return { success: true, mixed: true, totalCount: totalMixedCount, printer: printerName, summary: `${printerName}: ${totalMixedCount} tem` };
@@ -1062,6 +1127,8 @@ async function executePrintJob(jobData, jobId = 0) {
 
   // Luong in tem cuon 58x40mm: kiem tra may in san sang & lap ke hoach phan chia (co du phong Xprinter)
   const { allRollPrinters, readyPrinters } = await getReadyRollPrinters(detected);
+  if (isJobCancelled(jobCtx)) throw new JobCancelledError();
+
   const busySnap = getPrinterBusySnapshot();
   const plan = planRollDistribution({
     jobData,
@@ -1116,13 +1183,16 @@ async function executePrintJob(jobData, jobId = 0) {
     });
 
     const htmlContent = buildRollHtmlForItem(jobData, plan.singleMixedItem || null);
-    const sharedPng = await renderHtmlToPng(htmlContent, browserPath);
+    const sharedPng = await renderHtmlToPng(htmlContent, browserPath, jobCtx);
     try {
+      if (isJobCancelled(jobCtx)) throw new JobCancelledError();
       const settled = await Promise.allSettled(plan.tasks.map(t =>
         withPrinterLock(t.printerName, () =>
-          spoolPngToPrinter(sharedPng, t.copies, t.printerName, psScript, t.totalCount, t.startNumber, 'roll58x40')
+          spoolPngToPrinter(sharedPng, t.copies, t.printerName, psScript, t.totalCount, t.startNumber, 'roll58x40', jobCtx)
         )
       ));
+
+      if (isJobCancelled(jobCtx)) throw new JobCancelledError();
 
       const failedIndices = [];
       const succeededPrinters = [];
@@ -1141,11 +1211,12 @@ async function executePrintJob(jobData, jobId = 0) {
       if (failedIndices.length > 0) {
         const rescueName = succeededPrinters.find(n => /xprinter|xp-365/i.test(n)) || succeededPrinters[0];
         for (const f of failedIndices) {
+          if (isJobCancelled(jobCtx)) throw new JobCancelledError();
           const warnMsg = `${f.task.printerName} lỗi giữa chừng → tự chuyển ${f.task.copies} tem (${f.task.startNumber}-${f.task.startNumber + f.task.copies - 1}) sang ${rescueName}`;
           logServer(`🛡️ Failover Lệnh #${jobId}: ${warnMsg}`);
           broadcastSSE({ type: 'PRINT_STATUS', status: 'FALLBACK', jobId, fallbackWarning: warnMsg, time: timestamp });
           await withPrinterLock(rescueName, () =>
-            spoolPngToPrinter(sharedPng, f.task.copies, rescueName, psScript, f.task.totalCount, f.task.startNumber, 'roll58x40')
+            spoolPngToPrinter(sharedPng, f.task.copies, rescueName, psScript, f.task.totalCount, f.task.startNumber, 'roll58x40', jobCtx)
           );
         }
         summaryText = `${rescueName}: ${plan.totalCount} tem (đã dự phòng chuyển phần lỗi)`;
@@ -1177,19 +1248,22 @@ async function executePrintJob(jobData, jobId = 0) {
     const failedErrors = [];
 
     await Promise.all(plan.printers.map(printer => (async () => {
-      while (pending.length > 0) {
+      while (pending.length > 0 && !isJobCancelled(jobCtx)) {
         const nextTask = pending.shift();
         if (!nextTask) break;
         const htmlContent = buildRollHtmlForItem(jobData, nextTask.item);
-        const pngPath = await renderHtmlToPng(htmlContent, browserPath);
+        const pngPath = await renderHtmlToPng(htmlContent, browserPath, jobCtx);
         try {
+          if (isJobCancelled(jobCtx)) throw new JobCancelledError();
           await withPrinterLock(printer.name, () =>
-            spoolPngToPrinter(pngPath, nextTask.copies, printer.name, psScript, nextTask.totalCount, nextTask.startNumber, 'roll58x40')
+            spoolPngToPrinter(pngPath, nextTask.copies, printer.name, psScript, nextTask.totalCount, nextTask.startNumber, 'roll58x40', jobCtx)
           );
           const itemLabel = nextTask.item.capacity ? `${nextTask.item.capacity}ml` : (nextTask.item.code || 'GPPS');
           completedParts.push(`${printer.name}: ${itemLabel} (${nextTask.copies})`);
         } catch (err) {
-          // Tra task lai hang doi de may con lai (Xprinter) nhan not neu con song
+          if (isJobCancelled(jobCtx) || err.isCancelled) {
+            break;
+          }
           pending.unshift(nextTask);
           failedErrors.push({ printerName: printer.name, error: err });
           logServer(`🛡️ Failover in ghép Lệnh #${jobId}: ${printer.name} lỗi (${err.message}), trả việc về hàng đợi chung!`);
@@ -1207,16 +1281,19 @@ async function executePrintJob(jobData, jobId = 0) {
       }
     })()));
 
+    if (isJobCancelled(jobCtx)) throw new JobCancelledError();
+
     if (pending.length > 0) {
       const rescue = findFallbackXprinter(plan.printers, failedErrors.length > 0 ? failedErrors[failedErrors.length - 1].printerName : null);
       if (!rescue || failedErrors.length >= plan.printers.length) {
         throw (failedErrors[0] && failedErrors[0].error) || new Error('Không thể hoàn tất in ghép do cả 2 máy lỗi.');
       }
       while (pending.length > 0) {
+        if (isJobCancelled(jobCtx)) throw new JobCancelledError();
         const nextTask = pending.shift();
         const htmlContent = buildRollHtmlForItem(jobData, nextTask.item);
         await withPrinterLock(rescue.name, () =>
-          renderAndPrintBulk(htmlContent, nextTask.copies, rescue.name, psScript, browserPath, nextTask.totalCount, nextTask.startNumber)
+          renderAndPrintBulk(htmlContent, nextTask.copies, rescue.name, psScript, browserPath, nextTask.totalCount, nextTask.startNumber, jobCtx)
         );
         const itemLabel = nextTask.item.capacity ? `${nextTask.item.capacity}ml` : (nextTask.item.code || 'GPPS');
         completedParts.push(`${rescue.name}: ${itemLabel} (${nextTask.copies})`);
@@ -1235,19 +1312,21 @@ async function executePrintJob(jobData, jobId = 0) {
   if (plan.strategy === 'single_printer_mixed') {
     console.log(`[${timestamp}] 🖨️  In ghép ${plan.items.length} loại (${plan.totalCount} tem) ra máy ${targetPrinter}`);
     for (let idx = 0; idx < plan.items.length; idx++) {
+      if (isJobCancelled(jobCtx)) throw new JobCancelledError();
       const task = plan.items[idx];
       const htmlContent = buildRollHtmlForItem(jobData, task.item);
       try {
         await withPrinterLock(targetPrinter, () =>
-          renderAndPrintBulk(htmlContent, task.copies, targetPrinter, psScript, browserPath, task.totalCount, task.startNumber)
+          renderAndPrintBulk(htmlContent, task.copies, targetPrinter, psScript, browserPath, task.totalCount, task.startNumber, jobCtx)
         );
       } catch (err) {
+        if (isJobCancelled(jobCtx) || err.isCancelled) throw new JobCancelledError();
         if (backupPrinter && backupPrinter.name !== targetPrinter) {
           logServer(`🛡️ Failover in ghép: ${targetPrinter} lỗi → chuyển sang ${backupPrinter.name}`);
           targetPrinter = backupPrinter.name;
           broadcastSSE({ type: 'PRINT_STATUS', status: 'FALLBACK', jobId, fallbackWarning: `Chuyển dự phòng sang ${targetPrinter}`, time: timestamp });
           await withPrinterLock(targetPrinter, () =>
-            renderAndPrintBulk(htmlContent, task.copies, targetPrinter, psScript, browserPath, task.totalCount, task.startNumber)
+            renderAndPrintBulk(htmlContent, task.copies, targetPrinter, psScript, browserPath, task.totalCount, task.startNumber, jobCtx)
           );
         } else {
           throw err;
@@ -1264,15 +1343,16 @@ async function executePrintJob(jobData, jobId = 0) {
   const htmlSingle = buildRollHtmlForItem(jobData, null);
   try {
     await withPrinterLock(targetPrinter, () =>
-      renderAndPrintBulk(htmlSingle, singleTask.copies, targetPrinter, psScript, browserPath, singleTask.totalCount, singleTask.startNumber)
+      renderAndPrintBulk(htmlSingle, singleTask.copies, targetPrinter, psScript, browserPath, singleTask.totalCount, singleTask.startNumber, jobCtx)
     );
   } catch (err) {
+    if (isJobCancelled(jobCtx) || err.isCancelled) throw new JobCancelledError();
     if (backupPrinter && backupPrinter.name !== targetPrinter) {
       logServer(`🛡️ Failover: ${targetPrinter} lỗi (${err.message}) → chuyển sang ${backupPrinter.name}`);
       targetPrinter = backupPrinter.name;
       broadcastSSE({ type: 'PRINT_STATUS', status: 'FALLBACK', jobId, fallbackWarning: `Chuyển dự phòng sang ${targetPrinter}`, time: timestamp });
       await withPrinterLock(targetPrinter, () =>
-        renderAndPrintBulk(htmlSingle, singleTask.copies, targetPrinter, psScript, browserPath, singleTask.totalCount, singleTask.startNumber)
+        renderAndPrintBulk(htmlSingle, singleTask.copies, targetPrinter, psScript, browserPath, singleTask.totalCount, singleTask.startNumber, jobCtx)
       );
     } else {
       throw err;
@@ -1368,8 +1448,49 @@ function broadcastSSE(data) {
   });
 }
 
+function clearRollPrintSpooler() {
+  try {
+    const out = execSync(
+      'powershell -NoProfile -Command "$cleared = 0; $printers = Get-Printer | Where-Object { $_.Name -match \'Xprinter|XP-|KPOS|4BARCODE|3B-365|365B|iPOS|Barcode|Label|Thermal\' }; foreach ($p in $printers) { $jobs = @(Get-PrintJob -PrinterName $p.Name -ErrorAction SilentlyContinue); foreach ($j in $jobs) { Remove-PrintJob -PrinterName $p.Name -ID $j.ID -ErrorAction SilentlyContinue; $cleared++ } }; Write-Output $cleared"',
+      { encoding: 'utf-8', timeout: 6000, windowsHide: true }
+    );
+    return parseInt(String(out).trim(), 10) || 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+function cancelAllPrintJobs(skipSpooler = false) {
+  const cancelTime = new Date().toLocaleTimeString('vi-VN');
+  cancelEpoch++;
+  let cancelledJobs = 0;
+
+  for (const [, ctx] of activePrintJobs.entries()) {
+    if (!ctx.cancelled) cancelledJobs++;
+    ctx.cancelled = true;
+    for (const proc of ctx.childProcs) {
+      killProcessTree(proc);
+    }
+  }
+
+  const clearedSpooler = skipSpooler ? 0 : clearRollPrintSpooler();
+  logServer(`🛑 ĐÃ DỪNG & HỦY IN KHẨN CẤP (Lệnh đang chạy: ${cancelledJobs}, Hàng đợi Spooler đã xóa: ${clearedSpooler})`);
+
+  broadcastSSE({
+    type: 'PRINT_STATUS',
+    status: 'CANCELLED',
+    cancelledJobs,
+    clearedSpooler,
+    remainingInQueue: 0,
+    time: cancelTime
+  });
+
+  return { success: true, cancelledJobs, clearedSpooler, time: cancelTime };
+}
+
 async function runPrintJobAsync(job) {
   activeJobCount++;
+  const jobCtx = createJobContext(job.id);
   const startTime = new Date().toLocaleTimeString('vi-VN');
   console.log(`[${startTime}] 🚀 Bắt đầu xử lý Lệnh #${job.id}`);
 
@@ -1383,7 +1504,7 @@ async function runPrintJobAsync(job) {
   });
 
   try {
-    const result = await executePrintJob(job.data, job.id);
+    const result = await executePrintJob(job.data, job.id, jobCtx);
     const finishTime = new Date().toLocaleTimeString('vi-VN');
     console.log(`[${finishTime}] ✅ Hoàn tất Lệnh in #${job.id}!`);
 
@@ -1398,17 +1519,22 @@ async function runPrintJobAsync(job) {
     });
   } catch (err) {
     const errorTime = new Date().toLocaleTimeString('vi-VN');
-    console.error(`[${errorTime}] ❌ Lỗi xử lý Lệnh in #${job.id}:`, err.message);
+    if (isJobCancelled(jobCtx) || (err && err.isCancelled)) {
+      console.log(`[${errorTime}] 🛑 Lệnh in #${job.id} đã dừng và hủy hoàn toàn.`);
+    } else {
+      console.error(`[${errorTime}] ❌ Lỗi xử lý Lệnh in #${job.id}:`, err.message);
 
-    broadcastSSE({
-      type: 'PRINT_STATUS',
-      status: 'ERROR',
-      jobId: job.id,
-      error: err.message,
-      remainingInQueue: Math.max(0, activeJobCount - 1),
-      time: errorTime
-    });
+      broadcastSSE({
+        type: 'PRINT_STATUS',
+        status: 'ERROR',
+        jobId: job.id,
+        error: err.message,
+        remainingInQueue: Math.max(0, activeJobCount - 1),
+        time: errorTime
+      });
+    }
   } finally {
+    activePrintJobs.delete(job.id);
     activeJobCount = Math.max(0, activeJobCount - 1);
   }
 }
@@ -1674,6 +1800,26 @@ const server = http.createServer((req, res) => {
         res.end(JSON.stringify({ success: false, error: err.message }));
       }
     });
+    return;
+  }
+
+  // 2.1. Endpoint DUNG & HUY KHAN CAP toan bo lenh in dang chay + xoa hang doi Spooler
+  if (req.url === '/api/cancel-print' && req.method === 'OPTIONS') {
+    res.writeHead(204, {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type'
+    });
+    res.end();
+    return;
+  }
+
+  if (req.url === '/api/cancel-print' && req.method === 'POST') {
+    const result = cancelAllPrintJobs(false);
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify(Object.assign({}, result, {
+      message: `Đã dừng và hủy lệnh in (${result.cancelledJobs} lệnh đang chạy, ${result.clearedSpooler} lệnh trong Spooler)!`
+    })));
     return;
   }
 
@@ -1997,5 +2143,8 @@ module.exports = {
   spoolPngToPrinter,
   getBrowserPath,
   checkTcpPort,
+  createJobContext,
+  isJobCancelled,
+  cancelAllPrintJobs,
   server
 };
