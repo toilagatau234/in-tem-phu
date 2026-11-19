@@ -212,7 +212,7 @@ Write-Host ""
 
 $testChoice = Read-Host "Ban co muon in thu 1 TEM TEST cho moi may vua cau hinh khong? (y/n)"
 if ($testChoice -and ($testChoice.Trim().ToLower() -eq "y")) {
-    $testPng = Join-Path $PSScriptRoot "..\data_debug\test_sample.png"
+    $testPng = & (Join-Path $PSScriptRoot "ensure_test_sample.ps1")
     $psPrint = Join-Path $PSScriptRoot "print_image.ps1"
     foreach ($pTarget in $configuredList) {
         Write-Host ("Dang gui 1 tem test ra '" + $pTarget + "'...") -ForegroundColor Gray

@@ -205,25 +205,7 @@ $testChoice = Read-Host "Nhap lua chon cua ban (1/2/3/0)"
 if ($testChoice) { $testChoice = $testChoice.Trim().ToLower() }
 if ($testChoice -eq "y" -or $testChoice -eq "1" -or $testChoice -eq "2" -or $testChoice -eq "3") {
     $psPrint = Join-Path $PSScriptRoot "print_image.ps1"
-    $testPng = Join-Path $PSScriptRoot "..\data_debug\test_sample.png"
-
-    if (-not (Test-Path $testPng)) {
-        Add-Type -AssemblyName System.Drawing
-        $bmp = New-Object System.Drawing.Bitmap 219, 151
-        $g = [System.Drawing.Graphics]::FromImage($bmp)
-        $g.Clear([System.Drawing.Color]::White)
-        $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::Black, 2)
-        $g.DrawRectangle($pen, 2, 2, 215, 147)
-        $fontTitle = New-Object System.Drawing.Font("Arial", 10, [System.Drawing.FontStyle]::Bold)
-        $fontSub = New-Object System.Drawing.Font("Arial", 8, [System.Drawing.FontStyle]::Regular)
-        $g.DrawString("TEM TEST MAY KHO", $fontTitle, [System.Drawing.Brushes]::Black, 15, 20)
-        $g.DrawString("KHO DAI TAI LOI", $fontSub, [System.Drawing.Brushes]::Black, 15, 45)
-        $g.DrawString("Ket noi: CHAN DOAN OK", $fontSub, [System.Drawing.Brushes]::Black, 15, 70)
-        $g.DrawString("Thoi gian: " + (Get-Date -Format "dd/MM/yyyy HH:mm"), $fontSub, [System.Drawing.Brushes]::Black, 15, 95)
-        $g.Dispose()
-        $bmp.Save($testPng, [System.Drawing.Imaging.ImageFormat]::Png)
-        $bmp.Dispose()
-    }
+    $testPng = & (Join-Path $PSScriptRoot "ensure_test_sample.ps1")
 
     $targetsToTest = @($xprinters)
     if ($testChoice -eq "2") {
