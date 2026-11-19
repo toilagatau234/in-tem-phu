@@ -1283,30 +1283,37 @@ async function executePrintJob(jobData, jobId = 0) {
   return { success: true, count: singleTask.copies, printer: targetPrinter, summary: summaryText };
 }
 
-// Lấy danh sách địa chỉ IP mạng nội bộ thật (ưu tiên Wi-Fi)
+// Lấy danh sách địa chỉ IP mạng nội bộ thật (loại bỏ IP ảo & 169.254.x.x APIPA)
 function getNetworkIPs() {
   const interfaces = os.networkInterfaces();
   const realIPs = [];
 
   for (const [name, ifaces] of Object.entries(interfaces)) {
-    const isVirtual = /vmware|virtual|vbox|vethernet|loopback|pseudo/i.test(name);
+    const isVirtual = /vmware|virtual|vbox|vethernet|hyper-v|wsl|loopback|pseudo|bluetooth|docker/i.test(name);
     for (const iface of ifaces) {
       if (iface.family === 'IPv4' && !iface.internal) {
-        if (!isVirtual) {
+        const ip = iface.address || '';
+        const isApipa = ip.startsWith('169.254.');
+        if (!isVirtual && !isApipa) {
           const isWifi = /wi-fi|wlan|wireless/i.test(name);
-          realIPs.push({ name, ip: iface.address, isWifi });
+          const is192 = ip.startsWith('192.168.');
+          realIPs.push({ name, ip, isWifi, is192 });
         }
       }
     }
   }
 
-  realIPs.sort((a, b) => (b.isWifi ? 1 : 0) - (a.isWifi ? 1 : 0));
+  // Ưu tiên IP mạng LAN 192.168.x.x trước, sau đó mới tới Wi-Fi / LAN khác
+  realIPs.sort((a, b) => {
+    if (a.is192 !== b.is192) return a.is192 ? -1 : 1;
+    return (b.isWifi ? 1 : 0) - (a.isWifi ? 1 : 0);
+  });
 
   if (realIPs.length === 0) {
     for (const [name, ifaces] of Object.entries(interfaces)) {
       for (const iface of ifaces) {
-        if (iface.family === 'IPv4' && !iface.internal) {
-          realIPs.push({ name, ip: iface.address, isWifi: false });
+        if (iface.family === 'IPv4' && !iface.internal && !String(iface.address || '').startsWith('169.254.')) {
+          realIPs.push({ name, ip: iface.address, isWifi: false, is192: String(iface.address).startsWith('192.168.') });
         }
       }
     }
@@ -1315,8 +1322,13 @@ function getNetworkIPs() {
   return realIPs;
 }
 
-const networkIPs = getNetworkIPs();
-const primaryIP = networkIPs[0] ? networkIPs[0].ip : 'localhost';
+function getPrimaryNetworkInfo() {
+  const ips = getNetworkIPs();
+  return {
+    networkIPs: ips,
+    primaryIP: ips[0] ? ips[0].ip : 'localhost'
+  };
+}
 
 let sseClients = [];
 
@@ -1668,7 +1680,8 @@ const server = http.createServer((req, res) => {
   // 3. Endpoint thông tin server & máy in nhận diện
   if (req.url === '/api/info') {
     const rawRemote = (req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : '').replace(/^::ffff:/, '');
-    const isServerHost = (rawRemote === '127.0.0.1' || rawRemote === '::1' || networkIPs.some(n => n.ip === rawRemote));
+    const { networkIPs: liveNetworkIPs, primaryIP: livePrimaryIP } = getPrimaryNetworkInfo();
+    const isServerHost = (rawRemote === '127.0.0.1' || rawRemote === '::1' || liveNetworkIPs.some(n => n.ip === rawRemote));
     (async () => {
       const detected = getInstalledPrinters();
       const { allRollPrinters, readyPrinters } = await getReadyRollPrinters(detected);
@@ -1678,8 +1691,8 @@ const server = http.createServer((req, res) => {
       });
       res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
       res.end(JSON.stringify({
-        primaryIp: primaryIP,
-        networkIps: networkIPs,
+        primaryIp: livePrimaryIP,
+        networkIps: liveNetworkIPs,
         port: PORT,
         isServerHost: isServerHost,
         activeReceivers: sseClients.length,
@@ -1965,8 +1978,9 @@ if (require.main === module) {
     console.log(`💻 Trên máy nhân viên (Server), mở trình duyệt:`);
     console.log(`   👉 http://localhost:${PORT}`);
     console.log('');
+    const { primaryIP: startupPrimaryIP } = getPrimaryNetworkInfo();
     console.log(`🖥️  Trên máy quản lý & điện thoại (cùng Wi-Fi/LAN), mở trình duyệt gõ:`);
-    console.log(`   👉 http://${primaryIP}:${PORT}`);
+    console.log(`   👉 http://${startupPrimaryIP}:${PORT}`);
     console.log('================================================================');
     console.log('💡 Bấm Ctrl + C trong cửa sổ này để tắt máy chủ khi in xong.');
   });
