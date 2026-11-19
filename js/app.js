@@ -18,6 +18,9 @@
   var state = {
     category: 'glass-jar', // 'glass-jar' | 'plastic-box' | 'shipping-label'
     printer: 'xprinter', // 'xprinter' (tem cuộn 58x40mm) hoặc 'canon' (giấy A4)
+    rollDispatchMode: localStorage.getItem('dtl_roll_dispatch_mode') || 'auto',
+    rollPrinters: [],
+    readyRollPrinters: [],
     a4PrinterName: localStorage.getItem('dtl_a4_printer_name') || 'Canon LBP6030',
     a4Brand: localStorage.getItem('dtl_a4_brand') || 'Canon',
     mode: 'single', // 'single' | 'mixed'
@@ -53,6 +56,8 @@
     ]
   };
 
+  var pendingKiotParsed = null;
+
   /* ---------- Lưu & Khôi phục trạng thái ---------- */
   function saveState() {
     try {
@@ -82,18 +87,47 @@
       }
     } catch (e) {}
 
-    // Kiểm tra URL parameters nếu được gọi qua Bookmarklet hoặc link KiotViet
+    // Kiểm tra URL parameters hoặc Hash (#kiotraw=...) nếu được gọi qua Bookmarklet hoặc link KiotViet
     try {
       var params = new URLSearchParams(window.location.search);
-      if (params.get('cat') === 'shipping-label' || params.has('hd')) {
+      var hashStr = window.location.hash || '';
+      var hashRaw = '';
+      if (hashStr.indexOf('#kiotraw=') === 0) {
+        hashRaw = decodeURIComponent(hashStr.slice('#kiotraw='.length));
+      }
+      var queryRaw = params.get('raw') || hashRaw;
+      var hasKiotImport = false;
+
+      if (params.get('cat') === 'shipping-label' || params.has('hd') || queryRaw) {
         state.category = 'shipping-label';
-        if (params.get('hd')) state.shippingOrderCode = params.get('hd');
-        if (params.get('rec')) state.shippingReceiverName = params.get('rec');
-        if (params.get('phone')) state.shippingReceiverPhone = params.get('phone');
-        if (params.get('addr')) state.shippingReceiverAddress = params.get('addr');
-        if (params.get('count')) state.shippingParcelCount = params.get('count');
-        if (params.get('sender')) state.shippingSenderName = params.get('sender');
-        if (params.get('sphone')) state.shippingSenderPhone = params.get('sphone');
+        hasKiotImport = true;
+      }
+
+      if (queryRaw) {
+        var parsedFromUrl = parseShippingText(queryRaw);
+        pendingKiotParsed = parsedFromUrl;
+        if (parsedFromUrl.orderCode) state.shippingOrderCode = parsedFromUrl.orderCode;
+        if (parsedFromUrl.receiverName) state.shippingReceiverName = parsedFromUrl.receiverName;
+        if (parsedFromUrl.receiverPhone) state.shippingReceiverPhone = parsedFromUrl.receiverPhone;
+        if (parsedFromUrl.receiverAddress) state.shippingReceiverAddress = parsedFromUrl.receiverAddress;
+        if (parsedFromUrl.parcelCount) state.shippingParcelCount = parsedFromUrl.parcelCount;
+      }
+
+      if (params.get('hd')) {
+        state.shippingOrderCode = (window.TEM_PARSER && window.TEM_PARSER.normalizeOrderCode)
+          ? window.TEM_PARSER.normalizeOrderCode(params.get('hd'))
+          : params.get('hd');
+      }
+      if (params.get('rec')) state.shippingReceiverName = params.get('rec');
+      if (params.get('phone')) state.shippingReceiverPhone = params.get('phone');
+      if (params.get('addr')) state.shippingReceiverAddress = params.get('addr');
+      if (params.get('count')) state.shippingParcelCount = params.get('count');
+      if (params.get('sender')) state.shippingSenderName = params.get('sender');
+      if (params.get('sphone')) state.shippingSenderPhone = params.get('sphone');
+
+      // Dọn sạch URL hash/query sau khi đã nạp đơn từ Bookmarklet để F5 không ghi đè chỉnh sửa tay
+      if (hasKiotImport && (queryRaw || params.has('hd')) && window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', window.location.pathname);
       }
     } catch (e) {}
 
@@ -161,6 +195,86 @@
   $('tab-single').addEventListener('click', function () { setPrintMode('single'); });
   $('tab-mixed').addEventListener('click', function () { setPrintMode('mixed'); });
 
+  function shortRollPrinterName(name) {
+    if (!name) return 'Máy cuộn';
+    if (/xprinter/i.test(name)) return 'Xprinter';
+    if (/kpos/i.test(name)) return 'KPOS 365B';
+    return name.length > 14 ? name.slice(0, 14) + '…' : name;
+  }
+
+  function updateRollPrinterUI() {
+    var list = Array.isArray(state.rollPrinters) ? state.rollPrinters : [];
+    var readyList = list.filter(function (p) { return p && p.ready; });
+    var rollNameEl = $('label-printer-roll-name');
+    var rollBadgeEl = $('badge-printer-roll');
+    var barEl = $('roll-parallel-bar');
+    var statusEl = $('roll-parallel-status');
+    var modesEl = $('roll-parallel-modes');
+
+    if (rollNameEl) {
+      if (list.length >= 2) {
+        rollNameEl.textContent = (readyList.length >= 2)
+          ? 'Tem cuộn 58×40 (2 máy)'
+          : (readyList.length === 1 ? readyList[0].name : 'Tem cuộn 58×40');
+      } else if (list.length === 1) {
+        rollNameEl.textContent = list[0].name;
+      } else {
+        rollNameEl.textContent = 'Xprinter XP-365B';
+      }
+    }
+
+    if (rollBadgeEl) {
+      if (readyList.length >= 2 && state.rollDispatchMode === 'auto') {
+        rollBadgeEl.textContent = 'Song song';
+      } else if (list.length > 0 && readyList.length === 0) {
+        rollBadgeEl.textContent = 'Offline';
+      } else {
+        rollBadgeEl.textContent = 'Khuyên dùng';
+      }
+    }
+
+    if (!barEl || !statusEl || !modesEl) return;
+
+    var showBar = (list.length >= 2 && state.printer === 'xprinter' && state.category !== 'shipping-label');
+    barEl.style.display = showBar ? 'flex' : 'none';
+    if (!showBar) return;
+
+    statusEl.innerHTML = list.slice(0, 2).map(function (p) {
+      var dot = p.ready ? '🟢' : '⚪';
+      var conn = p.connectionType === 'usb' ? 'USB' : (p.ip || 'LAN');
+      var stateText = p.ready ? conn : 'Offline';
+      return '<span class="roll-printer-pill' + (p.ready ? '' : ' is-offline') + '">' +
+        dot + ' ' + shortRollPrinterName(p.name) + ' (' + stateText + ')' +
+      '</span>';
+    }).join('');
+
+    var modeOptions = [{ id: 'auto', label: '⚡ Song song' }];
+    list.slice(0, 2).forEach(function (p) {
+      modeOptions.push({ id: p.name, label: 'Chỉ ' + shortRollPrinterName(p.name) });
+    });
+
+    // Neu che do luu khong con trong danh sach, fallback ve 'auto'
+    var validMode = modeOptions.some(function (m) { return m.id === state.rollDispatchMode; });
+    if (!validMode) state.rollDispatchMode = 'auto';
+
+    modesEl.innerHTML = '';
+    modeOptions.forEach(function (opt) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'roll-mode-btn' + (state.rollDispatchMode === opt.id ? ' active' : '');
+      btn.textContent = opt.label;
+      btn.title = (opt.id === 'auto')
+        ? 'Trên 15 tem tự chia đều 2 máy; nhiều loại tự chia luân phiên'
+        : ('Chỉ in qua máy ' + opt.id);
+      btn.addEventListener('click', function () {
+        state.rollDispatchMode = opt.id;
+        try { localStorage.setItem('dtl_roll_dispatch_mode', opt.id); } catch (e) {}
+        syncUI(false);
+      });
+      modesEl.appendChild(btn);
+    });
+  }
+
   /* ---------- Cập nhật giao diện nhận diện Máy in A4 (Canon, Brother...) ---------- */
   function updateA4PrinterUI() {
     var brand = state.a4Brand || 'Canon';
@@ -188,6 +302,10 @@
 
   function applyDetectedPrinters(printers, isServerHostFromApi, isMobileClient) {
     if (!printers) return;
+    if (Array.isArray(printers.rollPrinters)) {
+      state.rollPrinters = printers.rollPrinters;
+      state.readyRollPrinters = Array.isArray(printers.readyRollPrinters) ? printers.readyRollPrinters : [];
+    }
     var isHttp = location.protocol.startsWith('http');
     var isServerPC = (typeof isServerHostFromApi === 'boolean')
       ? isServerHostFromApi
@@ -225,6 +343,7 @@
       }
     }
     updateA4PrinterUI();
+    if (typeof updateRollPrinterUI === 'function') updateRollPrinterUI();
     syncUI(false);
   }
 
@@ -272,6 +391,7 @@
     }
 
     updateA4PrinterUI();
+    if (typeof updateRollPrinterUI === 'function') updateRollPrinterUI();
     syncUI(false);
   }
 
@@ -787,86 +907,19 @@
 
   /* ---------- Bóc tách thông tin đơn hàng KiotViet tự động ---------- */
   function parseShippingText(raw) {
-    var result = {
+    if (window.TEM_PARSER && typeof window.TEM_PARSER.parseShippingText === 'function') {
+      return window.TEM_PARSER.parseShippingText(raw);
+    }
+    return {
       orderCode: '',
       senderName: '',
       senderPhone: '',
       receiverName: '',
       receiverPhone: '',
       receiverAddress: '',
-      parcelCount: ''
+      parcelCount: '',
+      candidates: { receiverNames: [], addresses: [] }
     };
-    var text = (raw || '').trim();
-    if (!text) return result;
-
-    // 1. Mã đơn / Hóa đơn (HĐ: 33922 hoặc HD033922 hoặc Mã hóa đơn: ...)
-    var hdMatch = text.match(/(?:HĐ|HD|Mã\s*(?:HĐ|hóa\s*đơn|đơn))\s*[:：]?\s*([A-Za-z0-9_-]+)/i);
-    if (hdMatch) result.orderCode = hdMatch[1].trim();
-
-    // 2. Số kiện (3 kiện hoặc 3 thùng hoặc 3 gói...)
-    var kienMatch = text.match(/(\d+)\s*(?:kiện|thùng|gói|bọc|hộp)/i);
-    if (kienMatch) result.parcelCount = kienMatch[1].trim();
-
-    // 3. Người gửi (nếu có ghi rõ trong text copy)
-    var senderMatch = text.match(/(?:NGƯỜI\s*GỬI|Người\s*gửi|Gửi\s*từ)\s*[:：]?\s*([^\n\r]+)/i);
-    if (senderMatch) {
-      var sLine = senderMatch[1].trim();
-      var sPhoneMatch = sLine.match(/((?:0|\+84)\d{9,10})/);
-      if (sPhoneMatch) {
-        result.senderPhone = sPhoneMatch[1];
-        result.senderName = sLine.replace(sPhoneMatch[1], '').trim();
-      } else {
-        result.senderName = sLine;
-      }
-    }
-
-    // 4. Người nhận
-    var recMatch = text.match(/(?:NGƯỜI\s*NHẬN|Người\s*nhận|Khách\s*hàng|Tên\s*KH|Người\s*mua)\s*[:：]?\s*([^\n\r]+)/i);
-    if (recMatch) {
-      var rLine = recMatch[1].trim();
-      var rPhoneMatch = rLine.match(/((?:0|\+84)\d{9,10})/);
-      if (rPhoneMatch) {
-        result.receiverPhone = rPhoneMatch[1];
-        result.receiverName = rLine.replace(rPhoneMatch[1], '').trim();
-      } else {
-        result.receiverName = rLine;
-      }
-    }
-
-    // 5. Số điện thoại (nếu nằm riêng ở dòng khác)
-    if (!result.receiverPhone) {
-      var phoneMatch = text.match(/(?:Điện\s*thoại|SĐT|SDT|Phone|Tel)\s*[:：]?\s*([0-9\s.+]+)/i);
-      if (phoneMatch) {
-        var pDigits = phoneMatch[1].replace(/\D/g, '');
-        if (pDigits.length >= 9) result.receiverPhone = pDigits;
-      }
-    }
-
-    // 6. Gửi về / Địa chỉ nhận / Chành xe
-    var addrMatch = text.match(/(?:Gửi\s*[vV]ề|Địa\s*chỉ|Đ\/c|Nơi\s*nhận|Khu\s*vực)\s*[:：]?\s*([^\n\r]+)/i);
-    if (addrMatch) {
-      var aLine = addrMatch[1].trim();
-      aLine = aLine.replace(/\s+\d+\s*(?:kiện|thùng|gói|bọc|hộp).*$/i, '').trim();
-      result.receiverAddress = aLine;
-    }
-
-    // Fallback: Nếu không theo từ khóa, tìm số điện thoại trong toàn văn bản
-    if (!result.receiverPhone) {
-      var allPhones = text.match(/(?:0|\+84)\d{9,10}/g);
-      if (allPhones && allPhones.length > 0) {
-        result.receiverPhone = allPhones[allPhones.length - 1];
-      }
-    }
-
-    // Làm sạch tên nếu bị sót dấu tab hoặc khoảng trắng thừa
-    if (result.receiverName) {
-      result.receiverName = result.receiverName.replace(/\t+/g, ' ').replace(/\s{2,}/g, ' ').trim();
-    }
-    if (result.senderName) {
-      result.senderName = result.senderName.replace(/\t+/g, ' ').replace(/\s{2,}/g, ' ').trim();
-    }
-
-    return result;
   }
 
   /* ---------- Chống chèn mã HTML từ ô nhập ---------- */
@@ -1589,9 +1642,21 @@
     
     if ($('badge-summary')) $('badge-summary').textContent = summaryText;
 
+    updateRollPrinterUI();
+
+    var readyRollNames = Array.isArray(state.readyRollPrinters) ? state.readyRollPrinters : [];
+    var isParallelRoll = isXp && readyRollNames.length >= 2 && (state.rollDispatchMode === 'auto' || !state.rollDispatchMode);
+    var activeRollDesc = isParallelRoll
+      ? 'Song song 2 máy (58×40mm)'
+      : (state.rollDispatchMode && state.rollDispatchMode !== 'auto'
+          ? state.rollDispatchMode + ' 58×40'
+          : (readyRollNames[0] ? (readyRollNames[0] + ' 58×40') : 'Xprinter 58×40mm'));
+
     var previewTitle = document.querySelector('.preview-title span');
     if (previewTitle) {
-      previewTitle.textContent = isXp ? 'Bản Xem Trước Cuộn Tem 58×40mm (Xprinter XP-365B)' : ('Bản Xem Trước Tờ Giấy A4 (' + (state.a4PrinterName || state.a4Brand + ' A4') + ')');
+      previewTitle.textContent = isXp
+        ? ('Bản Xem Trước Cuộn Tem 58×40mm (' + (isParallelRoll ? 'Xprinter + KPOS Song song' : (readyRollNames[0] || 'Xprinter XP-365B')) + ')')
+        : ('Bản Xem Trước Tờ Giấy A4 (' + (state.a4PrinterName || state.a4Brand + ' A4') + ')');
     }
 
     if ($('page-count-label')) {
@@ -1610,9 +1675,9 @@
       var btnSpan = printBtn.querySelector('span');
       if (btnSpan) {
         if (window.__IS_REMOTE_MOBILE__) {
-          btnSpan.textContent = isXp ? 'GỬI IN TỚI MÁY IN (Xprinter 58×40)' : ('GỬI IN TỚI MÁY TÍNH (' + (state.a4Brand || 'A4') + ')');
+          btnSpan.textContent = isXp ? ('GỬI IN (' + activeRollDesc + ')') : ('GỬI IN TỚI MÁY TÍNH (' + (state.a4Brand || 'A4') + ')');
         } else {
-          btnSpan.textContent = isXp ? 'IN TEM CUỘN (Xprinter 58×40mm)' : ('IN TEM NGAY (' + (state.a4Brand || 'A4') + ')');
+          btnSpan.textContent = isXp ? ('IN TEM CUỘN (' + activeRollDesc + ')') : ('IN TEM NGAY (' + (state.a4Brand || 'A4') + ')');
         }
       }
     }
@@ -1837,6 +1902,78 @@
       });
     }
 
+    // Hiển thị gợi ý chọn nhanh (tên thật trong ghi chú NV / địa chỉ gửi về nếu có >= 2 lựa chọn)
+    function renderSmartPasteSuggestions(parsed) {
+      var box = $('smart-paste-suggestions');
+      if (!box) return;
+      var cands = (parsed && parsed.candidates) ? parsed.candidates : { receiverNames: [], addresses: [] };
+      var names = cands.receiverNames || [];
+      var addrs = cands.addresses || [];
+
+      if (names.length <= 1 && addrs.length <= 1) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+        return;
+      }
+
+      box.innerHTML = '';
+
+      if (names.length > 1) {
+        var nameRow = document.createElement('div');
+        nameRow.className = 'suggest-row';
+        var nLabel = document.createElement('span');
+        nLabel.className = 'suggest-label';
+        nLabel.textContent = '👤 Chọn nhanh tên người nhận (từ Khách hàng / Ghi chú):';
+        var nChips = document.createElement('div');
+        nChips.className = 'chips';
+        names.forEach(function (nm) {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'chip' + (state.shippingReceiverName === nm ? ' active' : '');
+          btn.textContent = nm;
+          btn.addEventListener('click', function () {
+            state.shippingReceiverName = nm;
+            nChips.querySelectorAll('.chip').forEach(function (c) { c.classList.remove('active'); });
+            btn.classList.add('active');
+            syncUI(true);
+          });
+          nChips.appendChild(btn);
+        });
+        nameRow.appendChild(nLabel);
+        nameRow.appendChild(nChips);
+        box.appendChild(nameRow);
+      }
+
+      if (addrs.length > 1) {
+        var addrRow = document.createElement('div');
+        addrRow.className = 'suggest-row';
+        var aLabel = document.createElement('span');
+        aLabel.className = 'suggest-label';
+        aLabel.textContent = '📍 Chọn nhanh điểm Gửi về (mặc định Địa chỉ khách):';
+        var aChips = document.createElement('div');
+        aChips.className = 'chips';
+        addrs.forEach(function (ad) {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'chip' + (state.shippingReceiverAddress === ad ? ' active' : '');
+          btn.textContent = ad.length > 42 ? (ad.slice(0, 40) + '...') : ad;
+          btn.title = ad;
+          btn.addEventListener('click', function () {
+            state.shippingReceiverAddress = ad;
+            aChips.querySelectorAll('.chip').forEach(function (c) { c.classList.remove('active'); });
+            btn.classList.add('active');
+            syncUI(true);
+          });
+          aChips.appendChild(btn);
+        });
+        addrRow.appendChild(aLabel);
+        addrRow.appendChild(aChips);
+        box.appendChild(addrRow);
+      }
+
+      box.style.display = 'flex';
+    }
+
     // Xử lý dán nhanh thông minh từ KiotViet
     function applyParsedShippingData(parsed) {
       var foundAny = false;
@@ -1848,6 +1985,8 @@
       if (parsed.senderName) { state.shippingSenderName = parsed.senderName; saveSenderInfo(); }
       if (parsed.senderPhone) { state.shippingSenderPhone = parsed.senderPhone; saveSenderInfo(); }
 
+      renderSmartPasteSuggestions(parsed);
+
       if (foundAny) {
         playBeep();
         syncUI(true);
@@ -1857,39 +1996,232 @@
       }
     }
 
+    function applyParsedToMixedShipping(parsed) {
+      var foundAny = false;
+      if (parsed.orderCode && $('mix-ship-hd')) { $('mix-ship-hd').value = parsed.orderCode; foundAny = true; }
+      if (parsed.receiverName && $('mix-ship-rec')) { $('mix-ship-rec').value = parsed.receiverName; foundAny = true; }
+      if (parsed.receiverPhone && $('mix-ship-phone')) { $('mix-ship-phone').value = parsed.receiverPhone; foundAny = true; }
+      if (parsed.receiverAddress && $('mix-ship-dest')) { $('mix-ship-dest').value = parsed.receiverAddress; foundAny = true; }
+      if (parsed.parcelCount && $('mix-ship-count')) { $('mix-ship-count').value = parsed.parcelCount; foundAny = true; }
+
+      if (foundAny) {
+        playBeep();
+        showToast('⚡ Đã điền thông tin đơn KiotViet vào form ghép!', 3000);
+      } else {
+        showToast('⚠️ Không tìm thấy thông tin đơn hàng trong đoạn văn bản vừa dán.', 3500);
+      }
+    }
+
     var smartPasteInput = $('smart-paste-input');
     if (smartPasteInput) {
       smartPasteInput.addEventListener('input', function (e) {
-        var parsed = parseShippingText(e.target.value);
-        applyParsedShippingData(parsed);
+        var val = e.target.value;
+        if (!val || !val.trim()) return;
+        var parsed = parseShippingText(val);
         e.target.value = '';
+        applyParsedShippingData(parsed);
       });
+    }
+
+    var mixSmartPasteInput = $('mix-smart-paste-input');
+    if (mixSmartPasteInput) {
+      mixSmartPasteInput.addEventListener('input', function (e) {
+        var val = e.target.value;
+        if (!val || !val.trim()) return;
+        var parsed = parseShippingText(val);
+        e.target.value = '';
+        applyParsedToMixedShipping(parsed);
+      });
+    }
+
+    function readClipboardAndParse(onParsed, fallbackInput) {
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        navigator.clipboard.readText().then(function (text) {
+          if (!text || !text.trim()) {
+            showToast('⚠️ Bộ nhớ tạm (Clipboard) đang trống! Hãy copy đơn hàng trên KiotViet trước.', 3500);
+            return;
+          }
+          onParsed(parseShippingText(text));
+        }).catch(function () {
+          if (fallbackInput) {
+            fallbackInput.focus();
+            showToast('👉 Bấm <b>Ctrl + V</b> vào ô dán nhanh để nhận diện đơn hàng!', 3500);
+          }
+        });
+      } else if (fallbackInput) {
+        fallbackInput.focus();
+        showToast('👉 Bấm <b>Ctrl + V</b> vào ô dán nhanh để nhận diện đơn hàng!', 3500);
+      }
     }
 
     var btnPasteClipboard = $('btn-paste-clipboard');
     if (btnPasteClipboard) {
       btnPasteClipboard.addEventListener('click', function () {
-        if (navigator.clipboard && navigator.clipboard.readText) {
-          navigator.clipboard.readText().then(function (text) {
-            if (!text || !text.trim()) {
-              showToast('⚠️ Bộ nhớ tạm (Clipboard) đang trống! Hãy copy đơn hàng trên KiotViet trước.', 3500);
-              return;
-            }
-            var parsed = parseShippingText(text);
-            applyParsedShippingData(parsed);
-          }).catch(function () {
-            if (smartPasteInput) {
-              smartPasteInput.focus();
-              showToast('👉 Bấm <b>Ctrl + V</b> vào ô dán nhanh để nhận diện đơn hàng!', 3500);
-            }
-          });
-        } else {
-          if (smartPasteInput) {
-            smartPasteInput.focus();
-            showToast('👉 Bấm <b>Ctrl + V</b> vào ô dán nhanh để nhận diện đơn hàng!', 3500);
+        readClipboardAndParse(applyParsedShippingData, smartPasteInput);
+      });
+    }
+
+    var btnMixPasteClipboard = $('btn-mix-paste-clipboard');
+    if (btnMixPasteClipboard) {
+      btnMixPasteClipboard.addEventListener('click', function () {
+        readClipboardAndParse(applyParsedToMixedShipping, mixSmartPasteInput);
+      });
+    }
+
+    // Kéo thông tin hóa đơn trực tiếp từ KiotViet Open API
+    function fetchKiotInvoiceDirect(code) {
+      var searchCode = (code || (shipHdInput ? shipHdInput.value : '') || '').trim();
+      if (!searchCode) {
+        showToast('⚠️ Vui lòng nhập mã hóa đơn KiotViet trước khi kéo đơn!', 3500);
+        if (shipHdInput) shipHdInput.focus();
+        return;
+      }
+
+      var fetchBtn = $('btn-fetch-kiot-order');
+      if (fetchBtn) {
+        fetchBtn.disabled = true;
+        fetchBtn.textContent = '⏳ Đang kéo...';
+      }
+
+      var apiUrl = (window.__SERVER_API_URL__ || '') + '/api/kiotviet/invoice?code=' + encodeURIComponent(searchCode);
+      fetch(apiUrl)
+        .then(function (res) { return res.json(); })
+        .then(function (result) {
+          if (fetchBtn) {
+            fetchBtn.disabled = false;
+            fetchBtn.textContent = '⚡ Kéo đơn Kiot';
           }
+
+          if (!result.success) {
+            if (result.error && result.error.indexOf('Chưa cấu hình') !== -1) {
+              if (modalKiot) modalKiot.style.display = 'flex';
+              showToast('🔒 <b>Chưa cấu hình KiotViet API!</b><br>Hãy tạo file <code>kiotviet.env</code> trên máy chủ để kết nối.', 5000);
+            } else {
+              showToast('❌ ' + (result.error || 'Lỗi lấy đơn từ KiotViet'), 4000);
+            }
+            return;
+          }
+
+          var d = result.data;
+          if (d.orderCode) state.shippingOrderCode = d.orderCode;
+          if (d.customer) {
+            if (d.customer.name) state.shippingReceiverName = d.customer.name;
+            if (d.customer.phone) state.shippingReceiverPhone = d.customer.phone;
+            if (d.customer.address) state.shippingReceiverAddress = d.customer.address;
+          }
+
+          playBeep();
+          syncUI(true);
+          showToast('⚡ <b>Đã kéo HĐ ' + d.rawCode + ' thành công!</b><br>Khách: <b>' + (state.shippingReceiverName || '---') + '</b>', 4000);
+
+          renderKiotProductsBox(d.rawCode, d.products || []);
+        })
+        .catch(function (err) {
+          if (fetchBtn) {
+            fetchBtn.disabled = false;
+            fetchBtn.textContent = '⚡ Kéo đơn Kiot';
+          }
+          showToast('❌ Không thể kết nối tới máy chủ in: ' + err.message, 4000);
+        });
+    }
+
+    function renderKiotProductsBox(rawCode, products) {
+      var box = $('kiot-products-box');
+      if (!box) return;
+
+      if (!products || products.length === 0) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+        return;
+      }
+
+      box.innerHTML = '';
+      var head = document.createElement('div');
+      head.className = 'kiot-products-head';
+      head.innerHTML = '<span>📦 Hàng trong HĐ ' + rawCode + ' (Click để nạp in Tem Phụ):</span>';
+      box.appendChild(head);
+
+      var list = document.createElement('div');
+      list.className = 'kiot-products-list';
+
+      products.forEach(function (prod) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'kiot-prod-btn';
+
+        var label = prod.productName;
+        if (prod.type === 'glass-jar') {
+          label = '🏷️ Hũ ' + prod.capacity + 'ml (' + prod.quantity + ' tem)';
+        } else if (prod.type === 'plastic-box') {
+          label = '🏷️ Hộp ' + prod.plasticCode + ' (' + prod.quantity + ' tem)';
+        } else {
+          label = '🏷️ ' + prod.productName.slice(0, 24) + ' (' + prod.quantity + ' tem)';
+        }
+        btn.textContent = label;
+        btn.title = prod.productName + ' - SL: ' + prod.quantity;
+
+        btn.addEventListener('click', function () {
+          if (prod.type === 'glass-jar') {
+            state.category = 'glass-jar';
+            state.capacity = prod.capacity;
+            state.count = String(prod.quantity);
+            if (state.mode === 'mixed') {
+              state.mixedItems.push({ capacity: prod.capacity, packing: '162', count: prod.quantity });
+            }
+          } else if (prod.type === 'plastic-box') {
+            state.category = 'plastic-box';
+            state.plasticCode = prod.plasticCode;
+            state.count = String(prod.quantity);
+            if (state.mode === 'mixed') {
+              state.mixedItems.push({
+                type: 'plastic-box',
+                code: prod.plasticCode,
+                size: state.plasticSize || '200 × 73 mm',
+                packing: '28',
+                unit: 'hộp/cây',
+                count: prod.quantity
+              });
+            }
+          }
+          syncUI(true);
+          playBeep();
+          showToast('✅ Đã nạp <b>' + prod.quantity + ' tem</b> ' + (prod.type === 'glass-jar' ? 'Hũ ' + prod.capacity + 'ml' : prod.plasticCode) + ' vào bảng in!', 3500);
+        });
+
+        list.appendChild(btn);
+      });
+
+      box.appendChild(list);
+      box.style.display = 'flex';
+    }
+
+    var btnFetchKiot = $('btn-fetch-kiot-order');
+    if (btnFetchKiot) {
+      btnFetchKiot.addEventListener('click', function () {
+        fetchKiotInvoiceDirect();
+      });
+    }
+
+    if (shipHdInput) {
+      shipHdInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          fetchKiotInvoiceDirect(shipHdInput.value);
         }
       });
+    }
+
+    // Tự động gắn URL máy chủ in hiện tại vào Bookmarklet 1-Click KiotViet (fix lỗi location.origin trỏ nhầm vào kiotviet.vn)
+    var kiotBookmarkletLink = $('kiot-bookmarklet-link');
+    if (kiotBookmarkletLink) {
+      var targetBaseUrl = window.location.origin + '/?cat=shipping-label#kiotraw=';
+      var bmCode = 'javascript:(function(){var s=window.getSelection().toString().trim();var t=s||document.body.innerText||"";if(t.length>3200){t=t.slice(0,3200);}window.open(' + JSON.stringify(targetBaseUrl) + '+encodeURIComponent(t),"_blank");})();';
+      kiotBookmarkletLink.setAttribute('href', bmCode);
+    }
+
+    if (pendingKiotParsed) {
+      renderSmartPasteSuggestions(pendingKiotParsed);
+      pendingKiotParsed = null;
     }
 
     // Modal hướng dẫn KiotViet
@@ -2134,8 +2466,11 @@
 
     var printUrl = (window.__SERVER_API_URL__ || '') + '/api/print-job';
     var payload = Object.assign({}, state, {
-      targetPrinter: (state.printer === 'xprinter') ? null : state.a4PrinterName
+      targetPrinter: (state.printer === 'xprinter') ? null : state.a4PrinterName,
+      rollDispatchMode: state.rollDispatchMode || 'auto'
     });
+    delete payload.rollPrinters;
+    delete payload.readyRollPrinters;
 
     fetch(printUrl, {
       method: 'POST',
@@ -2147,13 +2482,17 @@
         printBtn.disabled = false;
         printBtn.innerHTML = originalHTML;
         if (data.success) {
+          var readyRoll = Array.isArray(state.readyRollPrinters) ? state.readyRollPrinters : [];
+          var rollDesc = (readyRoll.length >= 2 && (state.rollDispatchMode === 'auto' || !state.rollDispatchMode))
+            ? ('2 máy song song (' + readyRoll.join(' + ') + ')')
+            : ((state.rollDispatchMode && state.rollDispatchMode !== 'auto') ? state.rollDispatchMode : (readyRoll[0] || 'Tem cuộn 58×40'));
           var targetPrinterName = (state.printer === 'xprinter')
-            ? 'Xprinter XP-365B (58×40)'
+            ? rollDesc
             : (state.a4PrinterName || (state.a4Brand || 'Canon') + ' (A4)');
           if (data.queuePosition > 0) {
-            showToast('⏳ <b>Đã nhận Lệnh in #' + data.jobId + '!</b><br>Máy in đang bận in lệnh trước. Lệnh của bạn đang ở <b>hàng đợi vị trí ' + data.queuePosition + '</b> và sẽ tự động in tiếp...', 6000);
+            showToast('⏳ <b>Đã nhận Lệnh in #' + data.jobId + '!</b><br>Máy in đang xử lý lệnh trước, lệnh mới sẽ tự động nối tiếp...', 5000);
           } else {
-            showToast('✅ <b>Đã gửi lệnh in #' + (data.jobId ? data.jobId : '') + ' thành công!</b><br>Máy in ' + targetPrinterName + ' đang in tem...', 5000);
+            showToast('✅ <b>Đã gửi lệnh in #' + (data.jobId ? data.jobId : '') + ' thành công!</b><br>Đang xuất ra ' + targetPrinterName + '...', 5000);
           }
         } else {
           showToast('⚠️ Không gửi được lệnh in: ' + (data.error || 'Lỗi không rõ'), 5000);
@@ -2236,8 +2575,13 @@
                     showToast('🖨️ <b>Nhận Lệnh in #' + (packet.jobId || '') + ' (' + desc + ')</b> từ xa<br>Máy in ' + pName + ' đang tự động in trực tiếp...', 5000);
                   }
                 } else if (packet.type === 'PRINT_STATUS') {
-                  if (packet.status === 'SUCCESS') {
-                    showToast('✅ <b>Lệnh in #' + packet.jobId + ' đã in xong!</b>' + (packet.remainingInQueue > 0 ? '<br>Tiếp tục in lệnh kế tiếp trong hàng đợi...' : ''), 4000);
+                  if (packet.status === 'FALLBACK' && packet.fallbackWarning) {
+                    showToast('🛡️ <b>Dự phòng Lệnh #' + packet.jobId + ':</b><br>' + packet.fallbackWarning, 5500);
+                  } else if (packet.status === 'PRINTING' && packet.summary && (packet.strategy === 'split_even' || packet.strategy === 'dynamic_mixed_pool')) {
+                    showToast('⚡ <b>Đang in song song Lệnh #' + packet.jobId + ':</b><br>' + packet.summary, 5000);
+                  } else if (packet.status === 'SUCCESS') {
+                    var sumLine = packet.summary ? ('<br>' + packet.summary) : '';
+                    showToast('✅ <b>Lệnh in #' + packet.jobId + ' đã in xong!</b>' + sumLine + (packet.remainingInQueue > 0 ? '<br>Tiếp tục in lệnh kế tiếp...' : ''), 4500);
                   } else if (packet.status === 'ERROR') {
                     showToast('⚠️ <b>Lệnh in #' + packet.jobId + ' gặp lỗi:</b> ' + (packet.error || ''), 5000);
                   }

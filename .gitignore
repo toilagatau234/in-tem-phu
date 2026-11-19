@@ -16,6 +16,12 @@ test_mobile.js
 test_*.js
 *.log
 
+# KiotViet Open API Secret Credentials (Never commit)
+kiotviet.env
+kiotviet.json
+kiotviet.config.json
+.env
+
 # OS temporary files
 Thumbs.db
 .DS_Store

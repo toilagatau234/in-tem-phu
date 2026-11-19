@@ -1,4 +1,7 @@
 @echo off
+REM ===================================================================
+REM DONG BO VA CAP NHAT PHAN MEM IN TEM (XPRINTER + KPOS 365B + A4)
+REM ===================================================================
 title DONG BO VA CAP NHAT PHAN MEM IN TEM
 cd /d "%~dp0"
 

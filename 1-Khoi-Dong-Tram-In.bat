@@ -1,5 +1,8 @@
 @echo off
-title TRAM IN TU DONG - KHO DAI TAI LOI
+REM ===================================================================
+REM KHOI DONG TRAM IN TEM PHU TU DONG (HO TRO SONG SONG XPRINTER + KPOS)
+REM ===================================================================
+title TRAM IN TU DONG (XPRINTER + KPOS) - KHO DAI TAI LOI
 cd /d "%~dp0"
 
 where node >nul 2>&1
@@ -9,7 +12,8 @@ echo ===================================================================
 echo   DANG KHOI DONG TRAM IN TEM PHU TU DONG - KHO DAI TAI LOI
 echo ===================================================================
 echo.
-echo * Che do: DIEN THOAI BAM LA MAY IN TU CHAY NGAY
+echo * Ho tro song song 2 may tem cuon 58x40: Xprinter XP-365B + KPOS 365B
+echo * Che do: DIEN THOAI / MAY TRAM BAM LA MAY IN TU CHAY NGAY
 echo * BAN KHONG CAN DUNG MAY TINH DE XAC NHAN!
 echo.
 echo ===================================================================

@@ -4,10 +4,18 @@
  */
 
 const http = require('http');
+const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { spawn, execSync } = require('child_process');
+const net = require('net');
+const { spawn, execSync, execFile } = require('child_process');
+
+// Cau hinh tinh nang tam thoi: chay song song 2 may in tem cuon 58x40mm (Xprinter + KPOS 365B)
+const ROLL_PARALLEL_CONFIG = {
+  enabled: true,
+  splitThreshold: 15 // Chia deu 50/50 khi so luong > 15 tem
+};
 
 function logServer(msg) {
   const ts = new Date().toLocaleTimeString('vi-VN');
@@ -236,18 +244,45 @@ function getBrowserPath() {
   return null;
 }
 
-// Hàm render và in tem hàng loạt siêu tốc bằng Chrome / Edge Headless + PowerShell
-async function renderAndPrintBulk(htmlContent, copies, printerName, psScript, browserPath, totalCount, startNumber) {
+function allocateFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      const port = addr && addr.port;
+      srv.close(() => resolve(port || (9240 + Math.floor(Math.random() * 500))));
+    });
+  });
+}
+
+function execFileAsync(command, args, options = {}) {
+  return new Promise((resolve, reject) => {
+    execFile(command, args, Object.assign({ encoding: 'utf-8', windowsHide: true }, options), (err, stdout, stderr) => {
+      if (err) {
+        const detail = (stderr || stdout || err.message || '').trim();
+        reject(new Error(detail || err.message));
+      } else {
+        resolve({ stdout, stderr });
+      }
+    });
+  });
+}
+
+// Render HTML tem cuon 58x40mm sang anh PNG (tach rieng de chia 1 anh cho nhieu may in)
+async function renderHtmlToPng(htmlContent, browserPath) {
   if (!browserPath) {
     throw new Error('Không tìm thấy Google Chrome hoặc Microsoft Edge trên máy tính để render tem.');
   }
-  const tempHtml = path.join(os.tmpdir(), `tem_render_${Date.now()}_${Math.random().toString(36).substring(7)}.html`);
-  const tempPng = path.join(os.tmpdir(), `tem_label_${Date.now()}_${Math.random().toString(36).substring(7)}.png`);
+  const uniqueTag = `${Date.now()}_${Math.random().toString(36).substring(7)}`;
+  const tempHtml = path.join(os.tmpdir(), `tem_render_${uniqueTag}.html`);
+  const tempPng = path.join(os.tmpdir(), `tem_label_${uniqueTag}.png`);
   fs.writeFileSync(tempHtml, htmlContent, 'utf-8');
 
-  const cdpPort = 9240 + Math.floor(Math.random() * 50);
-  const userDataDir = path.join(os.tmpdir(), `chrome_cdp_${Date.now()}_${Math.random().toString(36).substring(7)}`);
-  
+  const cdpPort = await allocateFreePort();
+  const userDataDir = path.join(os.tmpdir(), `chrome_cdp_${uniqueTag}`);
+
   let spawnErr = null;
   const chromeProc = spawn(browserPath, [
     '--headless=new',
@@ -263,10 +298,10 @@ async function renderAndPrintBulk(htmlContent, copies, printerName, psScript, br
   try {
     const fileUrl = 'file:///' + tempHtml.replace(/\\/g, '/');
     const targetUrl = `http://127.0.0.1:${cdpPort}/json/new?${encodeURI(fileUrl)}`;
-    
-    // Thử kết nối vào CDP của trình duyệt (thử lại tối đa 4 giây để chống lỗi khởi động chậm)
+
+    // Thử kết nối vào CDP của trình duyệt (thử lại tối đa 7 giây để an toàn khi 2 Chrome khởi chạy cùng lúc)
     let tabData = null;
-    for (let attempt = 0; attempt < 16; attempt++) {
+    for (let attempt = 0; attempt < 28; attempt++) {
       if (spawnErr) {
         throw new Error(`Lỗi khởi động ${path.basename(browserPath)}: ${spawnErr.message}`);
       }
@@ -322,19 +357,41 @@ async function renderAndPrintBulk(htmlContent, copies, printerName, psScript, br
 
     fs.writeFileSync(tempPng, Buffer.from(shot.data, 'base64'));
     try { ws.close(); } catch (e) {}
-
-    // Gửi lệnh in 1 LẦN DUY NHẤT với số lượng copies đến máy in
-    // Driver máy in Xprinter sẽ in liên tục toàn bộ số tem theo tốc độ phần cứng 127mm/s
-    const safeCopies = Math.max(1, parseInt(copies, 10) || 1);
-    const safeTotal = Math.max(safeCopies, parseInt(totalCount, 10) || safeCopies);
-    const safeStart = Math.max(1, parseInt(startNumber, 10) || 1);
-    const cmd = `powershell -NoProfile -ExecutionPolicy Bypass -File "${psScript}" -ImagePath "${tempPng}" -PrinterName "${printerName}" -Copies ${safeCopies} -TotalCount ${safeTotal} -StartNumber ${safeStart} -ShowNumbering 1`;
-    execSync(cmd, { encoding: 'utf-8', timeout: 15000 });
-
-    try { fs.unlinkSync(tempHtml); fs.unlinkSync(tempPng); } catch (e) {}
+    return tempPng;
   } finally {
     try { chromeProc.kill(); } catch (e) {}
+    try { fs.unlinkSync(tempHtml); } catch (e) {}
     try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch (e) {}
+  }
+}
+
+// Gui anh PNG da render toi may in cu the bang PowerShell (bat dong bo de chay song song)
+async function spoolPngToPrinter(pngPath, copies, printerName, psScript, totalCount, startNumber, paperMode = 'roll58x40') {
+  const safeCopies = Math.max(1, parseInt(copies, 10) || 1);
+  const safeTotal = Math.max(safeCopies, parseInt(totalCount, 10) || safeCopies);
+  const safeStart = Math.max(1, parseInt(startNumber, 10) || 1);
+  const args = [
+    '-NoProfile',
+    '-ExecutionPolicy', 'Bypass',
+    '-File', psScript,
+    '-ImagePath', pngPath,
+    '-PrinterName', printerName,
+    '-Copies', String(safeCopies),
+    '-TotalCount', String(safeTotal),
+    '-StartNumber', String(safeStart),
+    '-ShowNumbering', '1',
+    '-PaperMode', paperMode
+  ];
+  await execFileAsync('powershell', args, { timeout: 30000 });
+}
+
+// Hàm render và in tem hàng loạt siêu tốc bằng Chrome / Edge Headless + PowerShell
+async function renderAndPrintBulk(htmlContent, copies, printerName, psScript, browserPath, totalCount, startNumber) {
+  const tempPng = await renderHtmlToPng(htmlContent, browserPath);
+  try {
+    await spoolPngToPrinter(tempPng, copies, printerName, psScript, totalCount, startNumber, 'roll58x40');
+  } finally {
+    try { fs.unlinkSync(tempPng); } catch (e) {}
   }
 }
 
@@ -485,7 +542,7 @@ html, body {
     pngFiles.push(tempPng);
   }
 
-  const cdpPort = 9240 + Math.floor(Math.random() * 50);
+  const cdpPort = await allocateFreePort();
   const userDataDir = path.join(os.tmpdir(), `chrome_cdp_ship_${Date.now()}_${Math.random().toString(36).substring(7)}`);
 
   let spawnErr = null;
@@ -557,11 +614,17 @@ html, body {
     }
 
     // Gửi lệnh in các trang A4 qua PowerShell
-    const cmd = (pngFiles.length === 1)
-      ? `powershell -NoProfile -ExecutionPolicy Bypass -File "${psScript}" -ImagePath "${pngFiles[0]}" -PrinterName "${printerName}" -Copies 1 -ShowNumbering 0`
-      : `powershell -NoProfile -ExecutionPolicy Bypass -File "${psScript}" -ImagePaths "${pngFiles.join(',')}" -PrinterName "${printerName}" -Copies 1 -ShowNumbering 0`;
-
-    execSync(cmd, { encoding: 'utf-8' });
+    const psArgs = [
+      '-NoProfile',
+      '-ExecutionPolicy', 'Bypass',
+      '-File', psScript,
+      ...(pngFiles.length === 1 ? ['-ImagePath', pngFiles[0]] : ['-ImagePaths', pngFiles.join(',')]),
+      '-PrinterName', printerName,
+      '-Copies', '1',
+      '-ShowNumbering', '0',
+      '-PaperMode', 'a4'
+    ];
+    await execFileAsync('powershell', psArgs, { timeout: 60000 });
   } finally {
     try { chromeProc.kill(); } catch (e) {}
     try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch (e) {}
@@ -573,30 +636,104 @@ html, body {
 let cachedPrinters = null;
 let lastPrintersCheck = 0;
 
-// Tự động quét và nhận diện máy in trên máy tính hiện tại (Canon, Brother, Xprinter...)
+function checkTcpPort(host, port = 9100, timeoutMs = 450) {
+  return new Promise((resolve) => {
+    if (!host) return resolve(false);
+    const socket = new net.Socket();
+    let settled = false;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      try { socket.destroy(); } catch (e) {}
+      resolve(ok);
+    };
+    socket.setTimeout(timeoutMs);
+    socket.once('connect', () => finish(true));
+    socket.once('timeout', () => finish(false));
+    socket.once('error', () => finish(false));
+    try {
+      socket.connect(port, host);
+    } catch (e) {
+      finish(false);
+    }
+  });
+}
+
+// Tự động quét, nhận diện và Plug-and-Play máy in (Xprinter, KPOS 365B, Canon, Brother...)
 function getInstalledPrinters(forceRefresh = false) {
   const now = Date.now();
-  if (!forceRefresh && cachedPrinters && (now - lastPrintersCheck < 20000)) {
+  if (!forceRefresh && cachedPrinters && (now - lastPrintersCheck < 8000)) {
     return cachedPrinters;
   }
   try {
-    const stdout = execSync(
-      'powershell -NoProfile -Command "Get-CimInstance Win32_Printer | Select-Object Name, DriverName, PortName, Default | ConvertTo-Json -Compress"',
-      { encoding: 'utf-8', timeout: 12000 }
-    );
-    let list = JSON.parse(stdout);
-    if (!Array.isArray(list)) list = [list];
+    const setupScript = path.join(ROOT_DIR, 'scripts', 'setup_kpos_usb.ps1');
+    let list = [];
+    let usbPresentPorts = null;
+    let usbDevices = [];
+    let setupActions = [];
+    let needsRollDriver = false;
+
+    if (fs.existsSync(setupScript)) {
+      try {
+        const stdout = execSync(
+          `powershell -NoProfile -ExecutionPolicy Bypass -File "${setupScript}" -JsonOnly`,
+          { encoding: 'utf-8', timeout: 20000 }
+        );
+        const parsed = JSON.parse(stdout);
+        list = Array.isArray(parsed.printers) ? parsed.printers : (parsed.printers ? [parsed.printers] : []);
+        usbPresentPorts = Array.isArray(parsed.usbPresentPorts) ? parsed.usbPresentPorts : [];
+        usbDevices = Array.isArray(parsed.usbDevices) ? parsed.usbDevices : [];
+        setupActions = Array.isArray(parsed.actions) ? parsed.actions : [];
+        needsRollDriver = !!parsed.needsDriver;
+        if (setupActions.length > 0) {
+          logServer(`🔌 Tự động nhận máy in USB: ${setupActions.join('; ')}`);
+        }
+      } catch (setupErr) {
+        logServer(`⚠️ setup_kpos_usb fallback: ${setupErr.message}`);
+      }
+    }
+    if (list.length === 0) {
+      const stdout = execSync(
+        'powershell -NoProfile -Command "Get-CimInstance Win32_Printer | Select-Object Name, DriverName, PortName, Default, WorkOffline, PrinterStatus | ConvertTo-Json -Compress"',
+        { encoding: 'utf-8', timeout: 15000 }
+      );
+      list = JSON.parse(stdout);
+      if (!Array.isArray(list)) list = [list];
+    }
 
     const virtualRegex = /(pdf|xps|onenote|fax)/i;
-    const rollRegex = /(xprinter|xp-|ipos|barcode|label|thermal|gprinter|hprt)/i;
+    const rollRegex = /(xprinter|xp-|kpos|4barcode|3b-365|365b|ipos|barcode|label|thermal|gprinter|hprt)/i;
     const docRegex = /(brother|canon|hp|epson|pantum|ricoh|xerox|laserjet|lbp)/i;
 
-    let rollPrinter = null;
     let a4Printer = null;
 
-    // Tìm máy in tem cuộn
-    const rollCandidate = list.find(p => rollRegex.test(p.Name) || rollRegex.test(p.DriverName));
-    if (rollCandidate) rollPrinter = rollCandidate.Name;
+    // Tìm toàn bộ máy in tem cuộn 58x40 (Xprinter, KPOS 365B, iPOS...)
+    const rollCandidates = list.filter(p => !virtualRegex.test(p.Name) && (rollRegex.test(p.Name) || rollRegex.test(p.DriverName)));
+    const rollPrinters = rollCandidates.map(p => {
+      const port = String(p.PortName || '');
+      const isIp = /^IP_/i.test(port);
+      const isUsb = /^USB\d+$/i.test(port);
+      return {
+        name: p.Name,
+        driverName: p.DriverName || '',
+        portName: port,
+        workOffline: !!p.WorkOffline,
+        printerStatus: p.PrinterStatus,
+        connectionType: isIp ? 'ip' : (isUsb ? 'usb' : 'other'),
+        ip: isIp ? port.slice(3) : null,
+        usbPortPresent: isUsb && Array.isArray(usbPresentPorts) ? usbPresentPorts.includes(port) : null
+      };
+    });
+
+    // Sắp xếp ổn định: ưu tiên Xprinter đứng trước, KPOS đứng sau để thứ tự tem 1..N rõ ràng
+    rollPrinters.sort((a, b) => {
+      const aXp = /xprinter|xp-365/i.test(a.name) ? 0 : 1;
+      const bXp = /xprinter|xp-365/i.test(b.name) ? 0 : 1;
+      if (aXp !== bXp) return aXp - bXp;
+      return a.name.localeCompare(b.name);
+    });
+
+    const rollPrinter = rollPrinters[0] ? rollPrinters[0].name : null;
 
     // Tìm máy in văn phòng A4 (ưu tiên Brother, Canon, HP...)
     const docCandidate = list.find(p => !virtualRegex.test(p.Name) && (docRegex.test(p.Name) || docRegex.test(p.DriverName)));
@@ -609,11 +746,15 @@ function getInstalledPrinters(forceRefresh = false) {
 
     cachedPrinters = {
       rollPrinter: rollPrinter || 'Xprinter XP-365B',
+      rollPrinters: rollPrinters,
       a4Printer: a4Printer || 'Canon LBP6030/6040/6018L',
-      hasRollPrinter: !!rollPrinter,
+      hasRollPrinter: rollPrinters.length > 0,
       hasBrother: !!(a4Printer && /brother/i.test(a4Printer)),
       hasCanon: !!(a4Printer && /canon/i.test(a4Printer)),
       brandA4: (a4Printer && /brother/i.test(a4Printer)) ? 'Brother' : ((a4Printer && /canon/i.test(a4Printer)) ? 'Canon' : 'A4'),
+      usbDevices: usbDevices,
+      needsRollDriver: needsRollDriver,
+      parallelConfig: ROLL_PARALLEL_CONFIG,
       printers: list.filter(p => !virtualRegex.test(p.Name))
     };
     lastPrintersCheck = now;
@@ -621,78 +762,525 @@ function getInstalledPrinters(forceRefresh = false) {
   } catch (err) {
     return cachedPrinters || {
       rollPrinter: 'Xprinter XP-365B',
+      rollPrinters: [],
       a4Printer: 'Canon LBP6030/6040/6018L',
       hasRollPrinter: false,
       hasBrother: false,
       hasCanon: true,
       brandA4: 'Canon',
+      usbDevices: [],
+      needsRollDriver: false,
+      parallelConfig: ROLL_PARALLEL_CONFIG,
       printers: []
     };
   }
 }
 
-// Hàm in ấn tự động trên máy tính
-async function executePrintJob(jobData) {
-  const timestamp = new Date().toLocaleTimeString('vi-VN');
-  const detected = getInstalledPrinters();
-  const isA4 = (jobData.printer === 'canon' || jobData.printer === 'a4' || jobData.printer === 'brother');
-  
-  // Tự động chọn đúng máy in: nếu là A4 dùng máy A4 phát hiện (Brother hoặc Canon), nếu là roll dùng Xprinter
-  let printerName = jobData.targetPrinter;
-  if (!printerName) {
-    printerName = isA4 ? detected.a4Printer : detected.rollPrinter;
+async function getReadyRollPrinters(detected) {
+  const list = Array.isArray(detected && detected.rollPrinters) ? detected.rollPrinters : [];
+  const checked = await Promise.all(list.map(async (p) => {
+    let ready = false;
+    let reason = '';
+    if (p.connectionType === 'ip' && p.ip) {
+      ready = await checkTcpPort(p.ip, 9100, 800);
+      if (!ready) reason = `Không kết nối được IP ${p.ip}`;
+    } else if (p.connectionType === 'usb') {
+      if (p.usbPortPresent === false) {
+        ready = false;
+        reason = `USB ${p.portName} chưa cắm hoặc đang tắt nguồn`;
+      } else if (p.workOffline) {
+        ready = false;
+        reason = 'Đang ở chế độ Offline';
+      } else {
+        ready = true;
+      }
+    } else {
+      ready = !p.workOffline;
+      if (!ready) reason = 'Đang ở chế độ Offline';
+    }
+    return Object.assign({}, p, { ready, reason });
+  }));
+  return {
+    allRollPrinters: checked,
+    readyPrinters: checked.filter(p => p.ready)
+  };
+}
+
+function selectSingleRollPrinter(activePrinters, busyCounts = {}, rrIndex = 0) {
+  if (!activePrinters || activePrinters.length === 0) return null;
+  if (activePrinters.length === 1) return activePrinters[0];
+  let best = activePrinters[rrIndex % activePrinters.length];
+  let bestBusy = busyCounts[best.name] || 0;
+  for (let i = 0; i < activePrinters.length; i++) {
+    const candidate = activePrinters[(rrIndex + i) % activePrinters.length];
+    const b = busyCounts[candidate.name] || 0;
+    if (b < bestBusy) {
+      best = candidate;
+      bestBusy = b;
+    }
+  }
+  return best;
+}
+
+function findFallbackXprinter(printers, excludeName = null) {
+  const list = Array.isArray(printers) ? printers : [];
+  const candidates = excludeName ? list.filter(p => p.name !== excludeName) : list;
+  if (candidates.length === 0) return null;
+  return candidates.find(p => /xprinter|xp-365/i.test(p.name)) || candidates[0];
+}
+
+// Lap ke hoach phan chia lenh in tem cuon 58x40mm (thuan tuy, co du phong Xprinter)
+function planRollDistribution({ jobData, readyPrinters, allRollPrinters = [], busyCounts = {}, rrIndex = 0, config = ROLL_PARALLEL_CONFIG }) {
+  const printers = Array.isArray(readyPrinters) ? readyPrinters : [];
+  const installedPrinters = (Array.isArray(allRollPrinters) && allRollPrinters.length > 0) ? allRollPrinters : printers;
+  const requestedMode = (jobData && jobData.rollDispatchMode) ? String(jobData.rollDispatchMode).trim() : 'auto';
+  const splitThreshold = (config && typeof config.splitThreshold === 'number') ? config.splitThreshold : 15;
+  const parallelEnabled = config ? config.enabled !== false : true;
+
+  let fallbackFrom = null;
+  let emergencyFallback = false;
+  let activePrinters = printers;
+
+  if (requestedMode && requestedMode !== 'auto' && requestedMode !== 'parallel') {
+    const exact = printers.find(p => p.name.toLowerCase() === requestedMode.toLowerCase());
+    const partial = exact || printers.find(p => p.name.toLowerCase().includes(requestedMode.toLowerCase()));
+    if (partial) {
+      activePrinters = [partial];
+    } else {
+      // Neu may duoc chon (VD: KPOS) dang offline, tu dong du phong sang Xprinter dang san sang
+      const xpBackup = findFallbackXprinter(printers, requestedMode);
+      if (xpBackup) {
+        activePrinters = [xpBackup];
+        fallbackFrom = requestedMode;
+      } else {
+        activePrinters = [];
+      }
+    }
+  } else {
+    activePrinters = printers.slice(0, 2);
   }
 
+  // Du phong khan cap: neu ca 2 may deu khong phan hoi pre-check, van thu day qua Windows Spooler cua Xprinter
+  if (activePrinters.length === 0) {
+    const emergencyXp = findFallbackXprinter(installedPrinters, null);
+    if (emergencyXp) {
+      activePrinters = [emergencyXp];
+      emergencyFallback = true;
+    } else {
+      return {
+        error: 'Chưa cài đặt máy in tem cuộn nào trên máy tính (hãy chạy 3-Cau-Hinh-May-In-Xprinter.bat).'
+      };
+    }
+  }
+
+  const fallbackPrinter = findFallbackXprinter(activePrinters, null) || findFallbackXprinter(installedPrinters, null);
+  const isMixed = (jobData.mode === 'mixed' && Array.isArray(jobData.mixedItems) && jobData.mixedItems.length > 0);
+  if (!isMixed) {
+    const count = Math.max(1, parseInt(jobData.count, 10) || 1);
+    if (parallelEnabled && activePrinters.length >= 2 && count > splitThreshold) {
+      const firstCount = Math.ceil(count / 2);
+      const secondCount = count - firstCount;
+      return {
+        strategy: 'split_even',
+        totalCount: count,
+        printers: activePrinters,
+        fallbackPrinter,
+        fallbackFrom,
+        emergencyFallback,
+        tasks: [
+          { printerName: activePrinters[0].name, copies: firstCount, startNumber: 1, totalCount: count },
+          { printerName: activePrinters[1].name, copies: secondCount, startNumber: firstCount + 1, totalCount: count }
+        ]
+      };
+    }
+    const chosen = selectSingleRollPrinter(activePrinters, busyCounts, rrIndex);
+    return {
+      strategy: 'single_printer',
+      totalCount: count,
+      printers: [chosen],
+      fallbackPrinter,
+      fallbackFrom,
+      emergencyFallback,
+      tasks: [
+        { printerName: chosen.name, copies: count, startNumber: 1, totalCount: count }
+      ]
+    };
+  }
+
+  // Che do in ghep nhieu loai
+  const normalizedItems = [];
+  let totalMixedCount = 0;
+  for (const item of jobData.mixedItems) {
+    totalMixedCount += Math.max(1, parseInt(item.count, 10) || 1);
+  }
+  let currentStart = 1;
+  for (let i = 0; i < jobData.mixedItems.length; i++) {
+    const item = jobData.mixedItems[i];
+    const itemCount = Math.max(1, parseInt(item.count, 10) || 1);
+    normalizedItems.push({
+      itemIndex: i,
+      item: item,
+      copies: itemCount,
+      startNumber: currentStart,
+      totalCount: totalMixedCount
+    });
+    currentStart += itemCount;
+  }
+
+  if (parallelEnabled && activePrinters.length >= 2 && normalizedItems.length >= 2) {
+    return {
+      strategy: 'dynamic_mixed_pool',
+      totalCount: totalMixedCount,
+      printers: activePrinters,
+      fallbackPrinter,
+      fallbackFrom,
+      emergencyFallback,
+      items: normalizedItems
+    };
+  }
+
+  if (parallelEnabled && activePrinters.length >= 2 && normalizedItems.length === 1 && normalizedItems[0].copies > splitThreshold) {
+    const only = normalizedItems[0];
+    const firstCount = Math.ceil(only.copies / 2);
+    const secondCount = only.copies - firstCount;
+    return {
+      strategy: 'split_even',
+      totalCount: only.totalCount,
+      printers: activePrinters,
+      fallbackPrinter,
+      fallbackFrom,
+      emergencyFallback,
+      singleMixedItem: only.item,
+      tasks: [
+        { printerName: activePrinters[0].name, copies: firstCount, startNumber: 1, totalCount: only.totalCount },
+        { printerName: activePrinters[1].name, copies: secondCount, startNumber: firstCount + 1, totalCount: only.totalCount }
+      ]
+    };
+  }
+
+  const chosen = selectSingleRollPrinter(activePrinters, busyCounts, rrIndex);
+  return {
+    strategy: 'single_printer_mixed',
+    totalCount: totalMixedCount,
+    printers: [chosen],
+    fallbackPrinter,
+    fallbackFrom,
+    emergencyFallback,
+    items: normalizedItems
+  };
+}
+
+function buildRollHtmlForItem(jobData, item = null) {
+  const isPlastic = (jobData.category === 'plastic-box') || (item && item.type === 'plastic-box');
+  if (isPlastic) {
+    return buildPlasticHTML(
+      (item && (item.code || item.plasticCode)) || jobData.plasticCode,
+      (item && (item.size || item.plasticSize)) || jobData.plasticSize,
+      (item && (item.packing || item.plasticPacking)) || jobData.plasticPacking,
+      (item && (item.packUnit || item.plasticPackUnit)) || jobData.plasticPackUnit,
+      (item && (item.nsx || item.plasticNsx)) || jobData.plasticNsx,
+      (item && (item.bundle || item.plasticBundle)) || jobData.plasticBundle
+    );
+  }
+  const cap = (item && item.capacity) || jobData.capacity || '200';
+  const pack = (item && item.packing) || jobData.packing || '105';
+  const cb = (item && item.cbNumber) || jobData.cbNumber || D.cbNumber;
+  return buildHTML(cap, pack, cb);
+}
+
+// Quan ly khoa/hang doi doc lap cho tung may in (tranh nghen cheo giua Xprinter, KPOS, Canon)
+const printerLocks = new Map();
+const printerBusyCounts = new Map();
+let rollRoundRobinIndex = 0;
+
+function getPrinterBusySnapshot() {
+  const obj = {};
+  for (const [k, v] of printerBusyCounts.entries()) {
+    obj[k] = v;
+  }
+  return obj;
+}
+
+function withPrinterLock(printerName, taskFn) {
+  const prevCount = printerBusyCounts.get(printerName) || 0;
+  printerBusyCounts.set(printerName, prevCount + 1);
+
+  const prev = printerLocks.get(printerName) || Promise.resolve();
+  const run = async () => {
+    try {
+      return await taskFn();
+    } finally {
+      const cur = printerBusyCounts.get(printerName) || 1;
+      if (cur <= 1) printerBusyCounts.delete(printerName);
+      else printerBusyCounts.set(printerName, cur - 1);
+    }
+  };
+  const next = prev.then(run, run);
+  printerLocks.set(printerName, next.catch(() => {}));
+  return next;
+}
+
+// Hàm in ấn tự động trên máy tính (hỗ trợ song song 2 máy cuộn + tách riêng luồng A4)
+async function executePrintJob(jobData, jobId = 0) {
+  const timestamp = new Date().toLocaleTimeString('vi-VN');
+  const needRescan = !cachedPrinters || !Array.isArray(cachedPrinters.rollPrinters) || cachedPrinters.rollPrinters.length < 2;
+  const detected = getInstalledPrinters(needRescan);
+  const isA4 = (jobData.printer === 'canon' || jobData.printer === 'a4' || jobData.printer === 'brother');
   const browserPath = getBrowserPath();
   const psScript = path.join(ROOT_DIR, 'scripts', 'print_image.ps1');
 
-  if (jobData.category === 'shipping-label') {
-    const totalP = parseInt(jobData.shippingParcelCount, 10) || 1;
-    const orderCode = jobData.shippingOrderCode || '33922';
-    console.log(`[${timestamp}] 🖨️  Bắt đầu xử lý in phiếu kiện chành xe: HĐ ${orderCode} (${totalP} kiện) ra máy ${printerName}`);
-    await renderAndPrintShippingA4(jobData, printerName, psScript, browserPath);
-    console.log(`[${timestamp}] ✅ In hoàn tất phiếu kiện chành xe HĐ ${orderCode}`);
-    return { success: true, count: totalP, printer: printerName };
+  if (isA4 || jobData.category === 'shipping-label') {
+    const printerName = jobData.targetPrinter || detected.a4Printer;
+    return withPrinterLock(printerName, async () => {
+      if (jobData.category === 'shipping-label') {
+        const totalP = parseInt(jobData.shippingParcelCount, 10) || 1;
+        const orderCode = jobData.shippingOrderCode || '33922';
+        console.log(`[${timestamp}] 🖨️  Bắt đầu xử lý in phiếu kiện chành xe: HĐ ${orderCode} (${totalP} kiện) ra máy ${printerName}`);
+        await renderAndPrintShippingA4(jobData, printerName, psScript, browserPath);
+        console.log(`[${timestamp}] ✅ In hoàn tất phiếu kiện chành xe HĐ ${orderCode}`);
+        return { success: true, count: totalP, printer: printerName, summary: `${printerName}: ${totalP} kiện` };
+      }
+
+      const isMixed = (jobData.mode === 'mixed' && Array.isArray(jobData.mixedItems) && jobData.mixedItems.length > 0);
+      if (!isMixed) {
+        const count = parseInt(jobData.count, 10) || 1;
+        const htmlContent = buildRollHtmlForItem(jobData, null);
+        await renderAndPrintBulk(htmlContent, count, printerName, psScript, browserPath, count, 1);
+        return { success: true, count, printer: printerName, summary: `${printerName}: ${count} tem` };
+      }
+      const totalMixedCount = jobData.mixedItems.reduce((sum, item) => sum + (parseInt(item.count, 10) || 1), 0);
+      let currentStart = 1;
+      for (const item of jobData.mixedItems) {
+        const itemCount = parseInt(item.count, 10) || 1;
+        const htmlContent = buildRollHtmlForItem(jobData, item);
+        await renderAndPrintBulk(htmlContent, itemCount, printerName, psScript, browserPath, totalMixedCount, currentStart);
+        currentStart += itemCount;
+      }
+      return { success: true, mixed: true, totalCount: totalMixedCount, printer: printerName, summary: `${printerName}: ${totalMixedCount} tem` };
+    });
   }
 
-  if (jobData.mode === 'single' || !Array.isArray(jobData.mixedItems) || jobData.mixedItems.length === 0) {
-    const isPlastic = (jobData.category === 'plastic-box');
-    const cap = jobData.capacity || '200';
-    const pack = jobData.packing || '105';
-    const cb = jobData.cbNumber || D.cbNumber;
-    const count = parseInt(jobData.count, 10) || 1;
-    const labelDesc = isPlastic ? `Hộp Nhựa ${jobData.plasticCode || 'GPPS'}` : `${cap}ml`;
+  // Luong in tem cuon 58x40mm: kiem tra may in san sang & lap ke hoach phan chia (co du phong Xprinter)
+  const { allRollPrinters, readyPrinters } = await getReadyRollPrinters(detected);
+  const busySnap = getPrinterBusySnapshot();
+  const plan = planRollDistribution({
+    jobData,
+    readyPrinters,
+    allRollPrinters,
+    busyCounts: busySnap,
+    rrIndex: rollRoundRobinIndex,
+    config: ROLL_PARALLEL_CONFIG
+  });
 
-    console.log(`[${timestamp}] 🖨️  Bắt đầu xử lý in siêu tốc: ${count} tem ${labelDesc} ra máy ${printerName}`);
+  if (plan.error) {
+    throw new Error(plan.error);
+  }
 
-    const htmlContent = isPlastic
-      ? buildPlasticHTML(jobData.plasticCode, jobData.plasticSize, jobData.plasticPacking, jobData.plasticPackUnit, jobData.plasticNsx, jobData.plasticBundle)
-      : buildHTML(cap, pack, cb);
+  let fallbackWarning = '';
+  if (plan.fallbackFrom) {
+    fallbackWarning = `${plan.fallbackFrom} đang Offline → tự động chuyển sang ${plan.printers[0].name}`;
+    logServer(`🛡️ Dự phòng Lệnh #${jobId}: ${fallbackWarning}`);
+  } else if (plan.emergencyFallback) {
+    fallbackWarning = `Không ping thấy trước → tự động đẩy dự phòng qua hàng đợi ${plan.printers[0].name}`;
+    logServer(`🛡️ Dự phòng khẩn cấp Lệnh #${jobId}: ${fallbackWarning}`);
+  }
 
-    await renderAndPrintBulk(htmlContent, count, printerName, psScript, browserPath, count, 1);
+  if (fallbackWarning) {
+    broadcastSSE({
+      type: 'PRINT_STATUS',
+      status: 'FALLBACK',
+      jobId,
+      fallbackWarning,
+      printer: plan.printers[0].name,
+      time: timestamp
+    });
+  }
 
-    console.log(`[${timestamp}] ✅ In hoàn tất ${count} tem ${labelDesc}`);
-    return { success: true, count, printer: printerName };
-  } else {
-    // Chế độ in ghép nhiều loại
-    console.log(`[${timestamp}] 🖨️  Bắt đầu xử lý in ghép ${jobData.mixedItems.length} loại tem ra máy ${printerName}`);
-    const isPlastic = (jobData.category === 'plastic-box');
+  if (plan.strategy === 'single_printer' || plan.strategy === 'single_printer_mixed') {
+    rollRoundRobinIndex++;
+  }
 
-    const totalMixedCount = jobData.mixedItems.reduce((sum, item) => sum + (parseInt(item.count, 10) || 1), 0);
-    let currentStart = 1;
+  if (plan.strategy === 'split_even') {
+    let summaryText = plan.tasks
+      .map(t => `${t.printerName}: ${t.startNumber}-${t.startNumber + t.copies - 1}/${t.totalCount}`)
+      .join(' | ');
+    console.log(`[${timestamp}] ⚡ In song song 2 máy (Lệnh #${jobId}): ${summaryText}`);
+    broadcastSSE({
+      type: 'PRINT_STATUS',
+      status: 'PRINTING',
+      jobId,
+      strategy: plan.strategy,
+      summary: summaryText,
+      tasks: plan.tasks,
+      time: timestamp
+    });
 
-    for (const item of jobData.mixedItems) {
-      const itemCount = parseInt(item.count, 10) || 1;
-      const htmlContent = isPlastic
-        ? buildPlasticHTML(jobData.plasticCode, jobData.plasticSize, jobData.plasticPacking, jobData.plasticPackUnit, jobData.plasticNsx, jobData.plasticBundle)
-        : buildHTML(item.capacity, item.packing, jobData.cbNumber || D.cbNumber);
+    const htmlContent = buildRollHtmlForItem(jobData, plan.singleMixedItem || null);
+    const sharedPng = await renderHtmlToPng(htmlContent, browserPath);
+    try {
+      const settled = await Promise.allSettled(plan.tasks.map(t =>
+        withPrinterLock(t.printerName, () =>
+          spoolPngToPrinter(sharedPng, t.copies, t.printerName, psScript, t.totalCount, t.startNumber, 'roll58x40')
+        )
+      ));
 
-      await renderAndPrintBulk(htmlContent, itemCount, printerName, psScript, browserPath, totalMixedCount, currentStart);
-      currentStart += itemCount;
+      const failedIndices = [];
+      const succeededPrinters = [];
+      settled.forEach((res, idx) => {
+        if (res.status === 'fulfilled') {
+          succeededPrinters.push(plan.tasks[idx].printerName);
+        } else {
+          failedIndices.push({ idx, task: plan.tasks[idx], reason: res.reason });
+        }
+      });
+
+      if (failedIndices.length === plan.tasks.length) {
+        throw failedIndices[0].reason || new Error('Cả 2 máy in đều gặp lỗi khi xuất lệnh.');
+      }
+
+      if (failedIndices.length > 0) {
+        const rescueName = succeededPrinters.find(n => /xprinter|xp-365/i.test(n)) || succeededPrinters[0];
+        for (const f of failedIndices) {
+          const warnMsg = `${f.task.printerName} lỗi giữa chừng → tự chuyển ${f.task.copies} tem (${f.task.startNumber}-${f.task.startNumber + f.task.copies - 1}) sang ${rescueName}`;
+          logServer(`🛡️ Failover Lệnh #${jobId}: ${warnMsg}`);
+          broadcastSSE({ type: 'PRINT_STATUS', status: 'FALLBACK', jobId, fallbackWarning: warnMsg, time: timestamp });
+          await withPrinterLock(rescueName, () =>
+            spoolPngToPrinter(sharedPng, f.task.copies, rescueName, psScript, f.task.totalCount, f.task.startNumber, 'roll58x40')
+          );
+        }
+        summaryText = `${rescueName}: ${plan.totalCount} tem (đã dự phòng chuyển phần lỗi)`;
+      }
+    } finally {
+      try { fs.unlinkSync(sharedPng); } catch (e) {}
     }
-    console.log(`[${timestamp}] ✅ In ghép hoàn tất ${totalMixedCount} tem!`);
-    return { success: true, mixed: true, totalCount: totalMixedCount };
+
+    console.log(`[${timestamp}] ✅ Hoàn tất in song song ${plan.totalCount} tem (${summaryText})`);
+    return { success: true, count: plan.totalCount, strategy: plan.strategy, summary: summaryText, tasks: plan.tasks };
   }
+
+  if (plan.strategy === 'dynamic_mixed_pool') {
+    const printerNames = plan.printers.map(p => p.name);
+    const summaryInit = `${printerNames.join(' + ')} (Chia động ${plan.items.length} loại)`;
+    console.log(`[${timestamp}] ⚡ In ghép song song 2 máy (Lệnh #${jobId}): ${summaryInit}`);
+    broadcastSSE({
+      type: 'PRINT_STATUS',
+      status: 'PRINTING',
+      jobId,
+      strategy: plan.strategy,
+      summary: summaryInit,
+      printers: printerNames,
+      time: timestamp
+    });
+
+    const pending = plan.items.slice();
+    const completedParts = [];
+    const failedErrors = [];
+
+    await Promise.all(plan.printers.map(printer => (async () => {
+      while (pending.length > 0) {
+        const nextTask = pending.shift();
+        if (!nextTask) break;
+        const htmlContent = buildRollHtmlForItem(jobData, nextTask.item);
+        const pngPath = await renderHtmlToPng(htmlContent, browserPath);
+        try {
+          await withPrinterLock(printer.name, () =>
+            spoolPngToPrinter(pngPath, nextTask.copies, printer.name, psScript, nextTask.totalCount, nextTask.startNumber, 'roll58x40')
+          );
+          const itemLabel = nextTask.item.capacity ? `${nextTask.item.capacity}ml` : (nextTask.item.code || 'GPPS');
+          completedParts.push(`${printer.name}: ${itemLabel} (${nextTask.copies})`);
+        } catch (err) {
+          // Tra task lai hang doi de may con lai (Xprinter) nhan not neu con song
+          pending.unshift(nextTask);
+          failedErrors.push({ printerName: printer.name, error: err });
+          logServer(`🛡️ Failover in ghép Lệnh #${jobId}: ${printer.name} lỗi (${err.message}), trả việc về hàng đợi chung!`);
+          broadcastSSE({
+            type: 'PRINT_STATUS',
+            status: 'FALLBACK',
+            jobId,
+            fallbackWarning: `${printer.name} lỗi → chuyển phần còn lại sang máy còn lại`,
+            time: timestamp
+          });
+          break;
+        } finally {
+          try { fs.unlinkSync(pngPath); } catch (e) {}
+        }
+      }
+    })()));
+
+    if (pending.length > 0) {
+      const rescue = findFallbackXprinter(plan.printers, failedErrors.length > 0 ? failedErrors[failedErrors.length - 1].printerName : null);
+      if (!rescue || failedErrors.length >= plan.printers.length) {
+        throw (failedErrors[0] && failedErrors[0].error) || new Error('Không thể hoàn tất in ghép do cả 2 máy lỗi.');
+      }
+      while (pending.length > 0) {
+        const nextTask = pending.shift();
+        const htmlContent = buildRollHtmlForItem(jobData, nextTask.item);
+        await withPrinterLock(rescue.name, () =>
+          renderAndPrintBulk(htmlContent, nextTask.copies, rescue.name, psScript, browserPath, nextTask.totalCount, nextTask.startNumber)
+        );
+        const itemLabel = nextTask.item.capacity ? `${nextTask.item.capacity}ml` : (nextTask.item.code || 'GPPS');
+        completedParts.push(`${rescue.name}: ${itemLabel} (${nextTask.copies})`);
+      }
+    }
+
+    const finalSummary = completedParts.join(' | ');
+    console.log(`[${timestamp}] ✅ Hoàn tất in ghép song song ${plan.totalCount} tem (${finalSummary})`);
+    return { success: true, mixed: true, totalCount: plan.totalCount, strategy: plan.strategy, summary: finalSummary };
+  }
+
+  // Truong hop 1 may (<= 15 tem, hoac chi co 1 may san sang / du phong Xprinter)
+  let targetPrinter = plan.printers[0].name;
+  const backupPrinter = findFallbackXprinter(readyPrinters, targetPrinter) || findFallbackXprinter(allRollPrinters, targetPrinter);
+
+  if (plan.strategy === 'single_printer_mixed') {
+    console.log(`[${timestamp}] 🖨️  In ghép ${plan.items.length} loại (${plan.totalCount} tem) ra máy ${targetPrinter}`);
+    for (let idx = 0; idx < plan.items.length; idx++) {
+      const task = plan.items[idx];
+      const htmlContent = buildRollHtmlForItem(jobData, task.item);
+      try {
+        await withPrinterLock(targetPrinter, () =>
+          renderAndPrintBulk(htmlContent, task.copies, targetPrinter, psScript, browserPath, task.totalCount, task.startNumber)
+        );
+      } catch (err) {
+        if (backupPrinter && backupPrinter.name !== targetPrinter) {
+          logServer(`🛡️ Failover in ghép: ${targetPrinter} lỗi → chuyển sang ${backupPrinter.name}`);
+          targetPrinter = backupPrinter.name;
+          broadcastSSE({ type: 'PRINT_STATUS', status: 'FALLBACK', jobId, fallbackWarning: `Chuyển dự phòng sang ${targetPrinter}`, time: timestamp });
+          await withPrinterLock(targetPrinter, () =>
+            renderAndPrintBulk(htmlContent, task.copies, targetPrinter, psScript, browserPath, task.totalCount, task.startNumber)
+          );
+        } else {
+          throw err;
+        }
+      }
+    }
+    const summaryText = `${targetPrinter}: ${plan.totalCount} tem (${plan.items.length} loại)` + (fallbackWarning ? ' [Dự phòng]' : '');
+    console.log(`[${timestamp}] ✅ Hoàn tất ${summaryText}`);
+    return { success: true, mixed: true, totalCount: plan.totalCount, printer: targetPrinter, summary: summaryText };
+  }
+
+  const singleTask = plan.tasks[0];
+  console.log(`[${timestamp}] 🖨️  In ${singleTask.copies} tem ra máy ${targetPrinter}`);
+  const htmlSingle = buildRollHtmlForItem(jobData, null);
+  try {
+    await withPrinterLock(targetPrinter, () =>
+      renderAndPrintBulk(htmlSingle, singleTask.copies, targetPrinter, psScript, browserPath, singleTask.totalCount, singleTask.startNumber)
+    );
+  } catch (err) {
+    if (backupPrinter && backupPrinter.name !== targetPrinter) {
+      logServer(`🛡️ Failover: ${targetPrinter} lỗi (${err.message}) → chuyển sang ${backupPrinter.name}`);
+      targetPrinter = backupPrinter.name;
+      broadcastSSE({ type: 'PRINT_STATUS', status: 'FALLBACK', jobId, fallbackWarning: `Chuyển dự phòng sang ${targetPrinter}`, time: timestamp });
+      await withPrinterLock(targetPrinter, () =>
+        renderAndPrintBulk(htmlSingle, singleTask.copies, targetPrinter, psScript, browserPath, singleTask.totalCount, singleTask.startNumber)
+      );
+    } else {
+      throw err;
+    }
+  }
+  const summaryText = `${targetPrinter}: ${singleTask.copies} tem` + (fallbackWarning ? ' [Dự phòng]' : '');
+  console.log(`[${timestamp}] ✅ In hoàn tất ${summaryText}`);
+  return { success: true, count: singleTask.copies, printer: targetPrinter, summary: summaryText };
 }
 
 // Lấy danh sách địa chỉ IP mạng nội bộ thật (ưu tiên Wi-Fi)
@@ -750,14 +1338,9 @@ const MIME_TYPES = {
 };
 
 // ==========================================================================
-// HÀNG ĐỢI IN TUẦN TỰ (FIFO PRINT QUEUE)
-// Đảm bảo khi nhiều điện thoại/máy tính gửi lệnh in cùng lúc:
-// - Không bao giờ mất lệnh
-// - Không bị xung đột cổng mạng CDP hay tài nguyên máy in
-// - Tự động in nối tiếp lần lượt từng lệnh một cách nhịp nhàng
+// DIEU PHOI IN SONG SONG & HANG DOI THEO TUNG MAY IN
 // ==========================================================================
-const printQueue = [];
-let isProcessingQueue = false;
+let activeJobCount = 0;
 let jobCounter = 0;
 
 function broadcastSSE(data) {
@@ -773,56 +1356,232 @@ function broadcastSSE(data) {
   });
 }
 
-async function processNextQueueJob() {
-  if (isProcessingQueue) return;
-  if (printQueue.length === 0) return;
-
-  isProcessingQueue = true;
-  const currentJob = printQueue.shift();
+async function runPrintJobAsync(job) {
+  activeJobCount++;
   const startTime = new Date().toLocaleTimeString('vi-VN');
-
-  console.log(`[${startTime}] 🚀 Bắt đầu in Lệnh #${currentJob.id} (Còn ${printQueue.length} lệnh trong hàng đợi)`);
+  console.log(`[${startTime}] 🚀 Bắt đầu xử lý Lệnh #${job.id}`);
 
   broadcastSSE({
     type: 'PRINT_STATUS',
     status: 'PRINTING',
-    jobId: currentJob.id,
-    jobData: currentJob.data,
-    remainingInQueue: printQueue.length,
+    jobId: job.id,
+    jobData: job.data,
+    remainingInQueue: Math.max(0, activeJobCount - 1),
     time: startTime
   });
 
   try {
-    await executePrintJob(currentJob.data);
+    const result = await executePrintJob(job.data, job.id);
     const finishTime = new Date().toLocaleTimeString('vi-VN');
-    console.log(`[${finishTime}] ✅ Hoàn tất Lệnh in #${currentJob.id}!`);
+    console.log(`[${finishTime}] ✅ Hoàn tất Lệnh in #${job.id}!`);
 
     broadcastSSE({
       type: 'PRINT_STATUS',
       status: 'SUCCESS',
-      jobId: currentJob.id,
-      remainingInQueue: printQueue.length,
+      jobId: job.id,
+      summary: result && result.summary ? result.summary : '',
+      strategy: result && result.strategy ? result.strategy : '',
+      remainingInQueue: Math.max(0, activeJobCount - 1),
       time: finishTime
     });
   } catch (err) {
     const errorTime = new Date().toLocaleTimeString('vi-VN');
-    console.error(`[${errorTime}] ❌ Lỗi xử lý Lệnh in #${currentJob.id}:`, err.message);
+    console.error(`[${errorTime}] ❌ Lỗi xử lý Lệnh in #${job.id}:`, err.message);
 
     broadcastSSE({
       type: 'PRINT_STATUS',
       status: 'ERROR',
-      jobId: currentJob.id,
+      jobId: job.id,
       error: err.message,
-      remainingInQueue: printQueue.length,
+      remainingInQueue: Math.max(0, activeJobCount - 1),
       time: errorTime
     });
   } finally {
-    isProcessingQueue = false;
-    // Chờ 200ms giữa các lệnh in để máy in xả bộ nhớ đệm trước khi nhận lệnh kế tiếp
-    if (printQueue.length > 0) {
-      setTimeout(processNextQueueJob, 200);
-    }
+    activeJobCount = Math.max(0, activeJobCount - 1);
   }
+}
+
+// ==========================================================================
+// KIOTVIET OPEN API BLACKBOX CLIENT
+// Bảo mật 100%: Tự nạp cấu hình từ kiotviet.env hoặc kiotviet.json (nằm trong .gitignore)
+// Tuyệt đối không log hay trả về Client Secret / Access Token ra bên ngoài
+// ==========================================================================
+let kiotvietTokenCache = {
+  accessToken: null,
+  expiresAt: 0
+};
+
+function getKiotVietConfig() {
+  let retailer = (process.env.KIOTVIET_RETAILER || '').trim();
+  let clientId = (process.env.KIOTVIET_CLIENT_ID || '').trim();
+  let clientSecret = (process.env.KIOTVIET_CLIENT_SECRET || '').trim();
+
+  const envPath = path.join(ROOT_DIR, 'kiotviet.env');
+  if (fs.existsSync(envPath)) {
+    try {
+      const content = fs.readFileSync(envPath, 'utf8');
+      content.split(/\r?\n/).forEach(line => {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) return;
+        const eqIdx = trimmed.indexOf('=');
+        if (eqIdx !== -1) {
+          const key = trimmed.slice(0, eqIdx).trim();
+          const val = trimmed.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, '');
+          if (key === 'KIOTVIET_RETAILER' && !retailer) retailer = val;
+          if (key === 'KIOTVIET_CLIENT_ID' && !clientId) clientId = val;
+          if (key === 'KIOTVIET_CLIENT_SECRET' && !clientSecret) clientSecret = val;
+        }
+      });
+    } catch (e) {}
+  }
+
+  const jsonPath = path.join(ROOT_DIR, 'kiotviet.json');
+  if ((!retailer || !clientId || !clientSecret) && fs.existsSync(jsonPath)) {
+    try {
+      const j = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+      if (!retailer && j.retailer) retailer = String(j.retailer).trim();
+      if (!clientId && (j.clientId || j.client_id)) clientId = String(j.clientId || j.client_id).trim();
+      if (!clientSecret && (j.clientSecret || j.client_secret)) clientSecret = String(j.clientSecret || j.client_secret).trim();
+    } catch (e) {}
+  }
+
+  return {
+    isConfigured: !!(retailer && clientId && clientSecret),
+    retailer: retailer || '',
+    clientId: clientId || '',
+    clientSecret: clientSecret || ''
+  };
+}
+
+async function getKiotVietAccessToken(config) {
+  const now = Date.now();
+  if (kiotvietTokenCache.accessToken && kiotvietTokenCache.expiresAt > now + 300000) {
+    return kiotvietTokenCache.accessToken;
+  }
+
+  const postData = new URLSearchParams({
+    scopes: 'PublicApi.Access',
+    grant_type: 'client_credentials',
+    client_id: config.clientId,
+    client_secret: config.clientSecret
+  }).toString();
+
+  const options = {
+    hostname: 'id.kiotviet.vn',
+    port: 443,
+    path: '/connect/token',
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      'Content-Length': Buffer.byteLength(postData)
+    },
+    timeout: 8000
+  };
+
+  const resBody = await new Promise((resolve, reject) => {
+    const req = https.request(options, (res) => {
+      let data = '';
+      res.on('data', chunk => { data += chunk; });
+      res.on('end', () => {
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          resolve(data);
+        } else {
+          reject(new Error(`KiotViet Auth thất bại (HTTP ${res.statusCode}): ${data}`));
+        }
+      });
+    });
+    req.on('error', reject);
+    req.on('timeout', () => { req.destroy(); reject(new Error('Timeout kết nối máy chủ xác thực KiotViet')); });
+    req.write(postData);
+    req.end();
+  });
+
+  const parsed = JSON.parse(resBody);
+  if (!parsed.access_token) {
+    throw new Error('KiotViet không trả về access_token');
+  }
+
+  kiotvietTokenCache.accessToken = parsed.access_token;
+  const expiresInMs = (parseInt(parsed.expires_in, 10) || 14400) * 1000;
+  kiotvietTokenCache.expiresAt = now + expiresInMs;
+  return kiotvietTokenCache.accessToken;
+}
+
+function fetchKiotVietApi(apiPath, config, token) {
+  const options = {
+    hostname: 'public.kiotapi.com',
+    port: 443,
+    path: apiPath,
+    method: 'GET',
+    headers: {
+      'Retailer': config.retailer,
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
+    timeout: 8000
+  };
+
+  return new Promise((resolve, reject) => {
+    const req = https.request(options, (res) => {
+      let data = '';
+      res.on('data', chunk => { data += chunk; });
+      res.on('end', () => {
+        if (res.statusCode === 200) {
+          try {
+            resolve(JSON.parse(data));
+          } catch (e) {
+            reject(new Error('Dữ liệu KiotViet trả về không phải JSON hợp lệ'));
+          }
+        } else if (res.statusCode === 404) {
+          resolve(null);
+        } else {
+          reject(new Error(`KiotViet API lỗi (HTTP ${res.statusCode}): ${data}`));
+        }
+      });
+    });
+    req.on('error', reject);
+    req.on('timeout', () => { req.destroy(); reject(new Error('Timeout gọi KiotViet API')); });
+    req.end();
+  });
+}
+
+function analyzeInvoiceProducts(invoiceDetails) {
+  if (!Array.isArray(invoiceDetails)) return [];
+  return invoiceDetails.map(item => {
+    const name = item.productName || '';
+    const code = item.productCode || '';
+    const qty = parseInt(item.quantity, 10) || 1;
+
+    const capMatch = name.match(/(\d+)\s*ml\b/i);
+    const isGlass = /hũ|hu|thủy\s*tinh|thuy\s*tinh/i.test(name);
+    const isPlastic = /hộp|hop|gpps|nhựa|nhua/i.test(name) || /^(?:T\.|HM\.|B\.)/i.test(code);
+
+    let type = 'unknown';
+    let capacity = '';
+    let plasticCode = '';
+
+    if (isPlastic) {
+      type = 'plastic-box';
+      const mCode = name.match(/\b(T\.\d+|HM\.\d+|B\.\d+|[A-Z]+\.\d+)\b/i) || code.match(/\b(T\.\d+|HM\.\d+|B\.\d+|[A-Z]+\.\d+)\b/i);
+      plasticCode = mCode ? mCode[1].toUpperCase() : code;
+    } else if (isGlass) {
+      type = 'glass-jar';
+      capacity = capMatch ? capMatch[1] : '75';
+    } else if (capMatch && !/túi|tui|bịch|bich|gói|goi/i.test(name)) {
+      type = 'glass-jar';
+      capacity = capMatch[1];
+    }
+
+    return {
+      productId: item.productId,
+      productCode: code,
+      productName: name,
+      quantity: qty,
+      type: type,
+      capacity: capacity,
+      plasticCode: plasticCode
+    };
+  });
 }
 
 const server = http.createServer((req, res) => {
@@ -849,7 +1608,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // 2. Endpoint nhận lệnh in từ điện thoại
+  // 2. Endpoint nhận lệnh in từ điện thoại / máy tính
   if (req.url === '/api/print-job' && req.method === 'POST') {
     let body = '';
     req.on('data', chunk => { body += chunk; });
@@ -860,20 +1619,13 @@ const server = http.createServer((req, res) => {
         jobCounter++;
         const jobId = jobCounter;
 
-        // Vị trí trong hàng đợi: Nếu đang có lệnh đang in thì queuePos = số lệnh đang đợi + 1
-        const queuePos = isProcessingQueue ? (printQueue.length + 1) : 0;
+        const queuePos = activeJobCount;
 
-        console.log(`[${timestamp}] 🖨️  Nhận Lệnh in #${jobId} (Hàng đợi: ${queuePos}):`, {
+        console.log(`[${timestamp}] 🖨️  Nhận Lệnh in #${jobId} (Đang xử lý song song: ${queuePos}):`, {
           printer: jobData.printer,
+          rollDispatchMode: jobData.rollDispatchMode || 'auto',
           category: jobData.category,
           count: jobData.count || (jobData.mixedItems ? jobData.mixedItems.length + ' dòng' : 0)
-        });
-
-        // Đưa lệnh vào hàng đợi FIFO
-        printQueue.push({
-          id: jobId,
-          data: jobData,
-          receivedAt: timestamp
         });
 
         // Gửi tín hiệu đồng bộ cho giao diện máy tính qua SSE
@@ -885,11 +1637,15 @@ const server = http.createServer((req, res) => {
           time: timestamp
         });
 
-        // Kích hoạt xử lý hàng đợi (nếu máy in đang rảnh)
-        processNextQueueJob();
+        // Chạy điều phối bất đồng bộ (tự tách theo từng máy in)
+        runPrintJobAsync({
+          id: jobId,
+          data: jobData,
+          receivedAt: timestamp
+        });
 
         const message = (queuePos > 0)
-          ? `Lệnh in #${jobId} đã được đưa vào hàng đợi (vị trí: ${queuePos}). Máy in sẽ tự động in tiếp ngay sau khi lệnh trước hoàn tất!`
+          ? `Lệnh in #${jobId} đã được chuyển tới hàng đợi máy in (đang có ${queuePos} lệnh đang chạy).`
           : `Lệnh in #${jobId} đã được chuyển tới máy in!`;
 
         res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
@@ -897,7 +1653,7 @@ const server = http.createServer((req, res) => {
           success: true,
           jobId: jobId,
           queuePosition: queuePos,
-          remainingInQueue: printQueue.length,
+          remainingInQueue: activeJobCount,
           message: message,
           activeReceivers: sseClients.length
         }));
@@ -913,54 +1669,76 @@ const server = http.createServer((req, res) => {
   if (req.url === '/api/info') {
     const rawRemote = (req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : '').replace(/^::ffff:/, '');
     const isServerHost = (rawRemote === '127.0.0.1' || rawRemote === '::1' || networkIPs.some(n => n.ip === rawRemote));
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-    res.end(JSON.stringify({
-      primaryIp: primaryIP,
-      networkIps: networkIPs,
-      port: PORT,
-      isServerHost: isServerHost,
-      activeReceivers: sseClients.length,
-      printers: getInstalledPrinters()
-    }));
+    (async () => {
+      const detected = getInstalledPrinters();
+      const { allRollPrinters, readyPrinters } = await getReadyRollPrinters(detected);
+      const printersPayload = Object.assign({}, detected, {
+        rollPrinters: allRollPrinters,
+        readyRollPrinters: readyPrinters.map(p => p.name)
+      });
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({
+        primaryIp: primaryIP,
+        networkIps: networkIPs,
+        port: PORT,
+        isServerHost: isServerHost,
+        activeReceivers: sseClients.length,
+        printers: printersPayload
+      }));
+    })();
     return;
   }
 
   // 3.1. Endpoint danh sách máy in tự động phát hiện trên Windows
   if (req.url === '/api/printers') {
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-    res.end(JSON.stringify(getInstalledPrinters(true)));
+    (async () => {
+      const detected = getInstalledPrinters(true);
+      const { allRollPrinters, readyPrinters } = await getReadyRollPrinters(detected);
+      const printersPayload = Object.assign({}, detected, {
+        rollPrinters: allRollPrinters,
+        readyRollPrinters: readyPrinters.map(p => p.name)
+      });
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify(printersPayload));
+    })();
     return;
   }
 
   // 3.2. Endpoint chẩn đoán từ xa cho Antigravity
   if (req.url === '/api/remote-diag') {
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-    const pInfo = getInstalledPrinters(true);
-    let pingResult = null;
-    if (pInfo.rollPrinter) {
-      const pObj = (pInfo.printers || []).find(p => p.Name === pInfo.rollPrinter);
-      if (pObj && pObj.PortName && pObj.PortName.startsWith('IP_')) {
-        const testIp = pObj.PortName.substring(3);
-        try {
-          const pingOut = execSync(`ping -n 1 -w 800 ${testIp}`, { encoding: 'utf-8', timeout: 1500 });
-          pingResult = pingOut.includes('TTL=') || pingOut.includes('Reply from');
-        } catch (e) {
-          pingResult = false;
+    (async () => {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      const pInfo = getInstalledPrinters(true);
+      const { allRollPrinters, readyPrinters } = await getReadyRollPrinters(pInfo);
+      let pingResult = null;
+      if (pInfo.rollPrinter) {
+        const pObj = (pInfo.printers || []).find(p => p.Name === pInfo.rollPrinter);
+        if (pObj && pObj.PortName && pObj.PortName.startsWith('IP_')) {
+          const testIp = pObj.PortName.substring(3);
+          try {
+            const pingOut = execSync(`ping -n 1 -w 800 ${testIp}`, { encoding: 'utf-8', timeout: 1500 });
+            pingResult = pingOut.includes('TTL=') || pingOut.includes('Reply from');
+          } catch (e) {
+            pingResult = false;
+          }
         }
       }
-    }
-    res.end(JSON.stringify({
-      hostname: os.hostname(),
-      platform: os.platform(),
-      arch: os.arch(),
-      nodeVersion: process.version,
-      browserPath: getBrowserPath(),
-      networkIPs: getNetworkIPs(),
-      printers: pInfo,
-      pingPrinterResult: pingResult,
-      queueLength: printQueue.length,
-      isProcessing: isProcessingQueue
-    }));
+      res.end(JSON.stringify({
+        hostname: os.hostname(),
+        platform: os.platform(),
+        arch: os.arch(),
+        nodeVersion: process.version,
+        browserPath: getBrowserPath(),
+        networkIPs: getNetworkIPs(),
+        printers: Object.assign({}, pInfo, {
+          rollPrinters: allRollPrinters,
+          readyRollPrinters: readyPrinters.map(p => p.name)
+        }),
+        pingPrinterResult: pingResult,
+        queueLength: activeJobCount,
+        isProcessing: activeJobCount > 0
+      }));
+    })();
     return;
   }
 
@@ -972,18 +1750,22 @@ const server = http.createServer((req, res) => {
       try {
         const payload = JSON.parse(body || '{}');
         const action = payload.action;
+        const targetFilter = payload.printerName
+          ? `$p = Get-Printer -Name '${String(payload.printerName).replace(/'/g, "''")}' -ErrorAction SilentlyContinue`
+          : `$p = Get-Printer | Where-Object { $_.Name -like '*Xprinter*' -or $_.Name -like '*XP-*' -or $_.Name -like '*KPOS*' } | Select-Object -First 1`;
         let resultMsg = '';
 
         if (action === 'set_usb') {
+          const usbPort = (payload.portName || 'USB001').replace(/[^A-Za-z0-9_]/g, '');
           const out = execSync(
-            'powershell -NoProfile -Command "$p = Get-Printer | Where-Object { $_.Name -like \'*Xprinter*\' -or $_.Name -like \'*XP-*\' } | Select-Object -First 1; if ($p) { Set-Printer -Name $p.Name -PortName \'USB001\'; Write-Output \'OK\' } else { Write-Output \'NOT_FOUND\' }"',
+            `powershell -NoProfile -Command "${targetFilter}; if ($p) { Set-Printer -Name $p.Name -PortName '${usbPort}'; Write-Output 'OK' } else { Write-Output 'NOT_FOUND' }"`,
             { encoding: 'utf-8', timeout: 6000 }
           );
-          resultMsg = 'Chuyển sang cổng USB001: ' + out.trim();
+          resultMsg = `Chuyển sang cổng ${usbPort}: ` + out.trim();
         } else if (action === 'set_ip' && payload.ip) {
           const targetIp = payload.ip.trim();
           const out = execSync(
-            `powershell -NoProfile -Command "$port = 'IP_${targetIp}'; if (-not (Get-PrinterPort -Name $port -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name $port -PrinterHostAddress '${targetIp}' -PortNumber 9100 }; $p = Get-Printer | Where-Object { $_.Name -like '*Xprinter*' -or $_.Name -like '*XP-*\' } | Select-Object -First 1; if ($p) { Set-Printer -Name $p.Name -PortName $port; Write-Output 'OK' } else { Write-Output 'NOT_FOUND' }"`,
+            `powershell -NoProfile -Command "$port = 'IP_${targetIp}'; if (-not (Get-PrinterPort -Name $port -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name $port -PrinterHostAddress '${targetIp}' -PortNumber 9100 }; ${targetFilter}; if ($p) { Set-Printer -Name $p.Name -PortName $port; Write-Output 'OK' } else { Write-Output 'NOT_FOUND' }"`,
             { encoding: 'utf-8', timeout: 8000 }
           );
           resultMsg = `Đã đổi IP máy in sang ${targetIp}: ` + out.trim();
@@ -991,8 +1773,8 @@ const server = http.createServer((req, res) => {
           const testPng = path.join(ROOT_DIR, 'data_debug', 'test_sample.png');
           const psScript = path.join(ROOT_DIR, 'scripts', 'print_image.ps1');
           const pInfo = getInstalledPrinters(true);
-          const pName = pInfo.rollPrinter || 'Xprinter XP-365B';
-          execSync(`powershell -NoProfile -ExecutionPolicy Bypass -File "${psScript}" -ImagePath "${testPng}" -PrinterName "${pName}" -Copies 1 -ShowNumbering 0`, { encoding: 'utf-8', timeout: 10000 });
+          const pName = payload.printerName || pInfo.rollPrinter || 'Xprinter XP-365B';
+          execSync(`powershell -NoProfile -ExecutionPolicy Bypass -File "${psScript}" -ImagePath "${testPng}" -PrinterName "${pName}" -Copies 1 -ShowNumbering 0 -PaperMode roll58x40`, { encoding: 'utf-8', timeout: 10000 });
           resultMsg = 'Đã gửi lệnh in 1 tem test tới ' + pName;
         } else if (action === 'clear_spooler') {
           execSync('powershell -NoProfile -Command "Get-PrintJob | Remove-PrintJob -ErrorAction SilentlyContinue"', { encoding: 'utf-8', timeout: 5000 });
@@ -1008,6 +1790,115 @@ const server = http.createServer((req, res) => {
         res.end(JSON.stringify({ success: false, error: err.message }));
       }
     });
+    return;
+  }
+
+  // 3.4. Endpoint trạng thái KiotViet API (Bảo mật: Không lộ Client Secret)
+  if (req.url === '/api/kiotviet/status') {
+    const config = getKiotVietConfig();
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify({
+      configured: config.isConfigured,
+      retailer: config.retailer || ''
+    }));
+    return;
+  }
+
+  // 3.5. Endpoint lấy thông tin hóa đơn KiotViet trực tiếp bằng mã HĐ
+  if (req.url.startsWith('/api/kiotviet/invoice')) {
+    const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    let code = (parsedUrl.searchParams.get('code') || '').trim();
+
+    if (!code) {
+      res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({ success: false, error: 'Vui lòng cung cấp mã hóa đơn (code)' }));
+      return;
+    }
+
+    const config = getKiotVietConfig();
+    if (!config.isConfigured) {
+      res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+      res.end(JSON.stringify({
+        success: false,
+        error: 'Chưa cấu hình KiotViet Open API trong file kiotviet.env'
+      }));
+      return;
+    }
+
+    (async () => {
+      try {
+        const token = await getKiotVietAccessToken(config);
+        
+        let invoice = await fetchKiotVietApi(`/invoices/code/${encodeURIComponent(code)}`, config, token);
+        if (!invoice && !/^HD/i.test(code)) {
+          invoice = await fetchKiotVietApi(`/invoices/code/${encodeURIComponent('HD' + code)}`, config, token);
+        } else if (!invoice && /^HD/i.test(code)) {
+          invoice = await fetchKiotVietApi(`/invoices/code/${encodeURIComponent(code.replace(/^HD/i, ''))}`, config, token);
+        }
+
+        if (!invoice) {
+          res.writeHead(404, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: `Không tìm thấy hóa đơn '${code}' trên KiotViet` }));
+          return;
+        }
+
+        // Bóc tách thông tin khách hàng (chỉ lấy địa chỉ khách, TUYỆT ĐỐI không lấy chành xe)
+        let custName = invoice.customerName || '';
+        let custPhone = '';
+        let custAddr = '';
+
+        if (invoice.invoiceDelivery && typeof invoice.invoiceDelivery === 'object') {
+          const d = invoice.invoiceDelivery;
+          if (d.receiver) custName = d.receiver;
+          if (d.contactNumber) custPhone = d.contactNumber;
+          const dParts = [d.address, d.wardName, d.locationName].filter(Boolean);
+          if (dParts.length > 0) custAddr = dParts.join(', ');
+        }
+
+        // Nếu thông tin SĐT hoặc địa chỉ còn thiếu và có customerId, gọi thêm API chi tiết khách hàng
+        if ((!custPhone || !custAddr) && invoice.customerId) {
+          try {
+            const customer = await fetchKiotVietApi(`/customers/${invoice.customerId}`, config, token);
+            if (customer) {
+              if (!custName && customer.name) custName = customer.name;
+              if (!custPhone && customer.contactNumber) custPhone = customer.contactNumber;
+              if (!custAddr) {
+                const cParts = [customer.address, customer.wardName, customer.locationName].filter(Boolean);
+                if (cParts.length > 0) custAddr = cParts.join(', ');
+              }
+            }
+          } catch (e) {}
+        }
+
+        // Chuẩn hóa mã HĐ dạng số (ví dụ 034226) để nhãn in hiển thị HĐ 034226
+        let normalizedCode = invoice.code || code;
+        const hdDigitsMatch = normalizedCode.match(/^H[DĐ]\s*[:：\-_]?\s*(\d{3,})$/i);
+        if (hdDigitsMatch) {
+          normalizedCode = hdDigitsMatch[1];
+        }
+
+        // Phân tích danh sách hàng hóa trong hóa đơn để tự động in tem phụ
+        const products = analyzeInvoiceProducts(invoice.invoiceDetails);
+
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+        res.end(JSON.stringify({
+          success: true,
+          data: {
+            orderCode: normalizedCode,
+            rawCode: invoice.code || code,
+            customer: {
+              name: custName.trim(),
+              phone: custPhone.trim(),
+              address: custAddr.trim()
+            },
+            products: products
+          }
+        }));
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      }
+    })();
     return;
   }
 
@@ -1053,19 +1944,44 @@ process.on('unhandledRejection', (reason) => {
   console.error(`[${new Date().toLocaleTimeString('vi-VN')}] 💥 Unhandled Rejection:`, reason);
 });
 
-server.listen(PORT, '0.0.0.0', () => {
-  const initP = getInstalledPrinters();
-  console.log('================================================================');
-  console.log('🚀 MÁY CHỦ IN TEM PHỤ TỰ ĐỘNG ĐÃ KHỞI ĐỘNG THÀNH CÔNG');
-  console.log('================================================================');
-  console.log(`🖨️  Máy in tem cuộn phát hiện:     ${initP.rollPrinter}`);
-  console.log(`📄 Máy in văn phòng A4 phát hiện:  ${initP.a4Printer} [${initP.brandA4}]`);
-  console.log('----------------------------------------------------------------');
-  console.log(`💻 Trên máy nhân viên (Server), mở trình duyệt:`);
-  console.log(`   👉 http://localhost:${PORT}`);
-  console.log('');
-  console.log(`🖥️  Trên máy quản lý & điện thoại (cùng Wi-Fi/LAN), mở trình duyệt gõ:`);
-  console.log(`   👉 http://${primaryIP}:${PORT}`);
-  console.log('================================================================');
-  console.log('💡 Bấm Ctrl + C trong cửa sổ này để tắt máy chủ khi in xong.');
-});
+if (require.main === module) {
+  server.listen(PORT, '0.0.0.0', async () => {
+    const initP = getInstalledPrinters(true);
+    const { allRollPrinters } = await getReadyRollPrinters(initP);
+    const rollDesc = allRollPrinters.length > 0
+      ? allRollPrinters.map(p => `${p.name} [${p.ready ? 'Sẵn sàng' : 'Offline'}${p.portName ? ' • ' + p.portName : ''}]`).join(' | ')
+      : initP.rollPrinter;
+    console.log('================================================================');
+    console.log('🚀 MÁY CHỦ IN TEM PHỤ TỰ ĐỘNG ĐÃ KHỞI ĐỘNG THÀNH CÔNG');
+    console.log('================================================================');
+    console.log(`🖨️  Máy in tem cuộn 58×40:         ${rollDesc}`);
+    if (allRollPrinters.filter(p => p.ready).length >= 2 && ROLL_PARALLEL_CONFIG.enabled) {
+      console.log(`⚡ Chế độ song song (tạm thời):    BẬT (chia đều khi > ${ROLL_PARALLEL_CONFIG.splitThreshold} tem; ghép nhiều loại tự chia)`);
+    }
+    console.log(`📄 Máy in văn phòng A4 phát hiện:  ${initP.a4Printer} [${initP.brandA4}]`);
+    const kvCfg = getKiotVietConfig();
+    console.log(`⚡ KiotViet Open API:              ${kvCfg.isConfigured ? `Đã kết nối (${kvCfg.retailer})` : 'Chưa cấu hình (kiotviet.env)'}`);
+    console.log('----------------------------------------------------------------');
+    console.log(`💻 Trên máy nhân viên (Server), mở trình duyệt:`);
+    console.log(`   👉 http://localhost:${PORT}`);
+    console.log('');
+    console.log(`🖥️  Trên máy quản lý & điện thoại (cùng Wi-Fi/LAN), mở trình duyệt gõ:`);
+    console.log(`   👉 http://${primaryIP}:${PORT}`);
+    console.log('================================================================');
+    console.log('💡 Bấm Ctrl + C trong cửa sổ này để tắt máy chủ khi in xong.');
+  });
+}
+
+module.exports = {
+  ROLL_PARALLEL_CONFIG,
+  planRollDistribution,
+  selectSingleRollPrinter,
+  getInstalledPrinters,
+  getReadyRollPrinters,
+  buildRollHtmlForItem,
+  renderHtmlToPng,
+  spoolPngToPrinter,
+  getBrowserPath,
+  checkTcpPort,
+  server
+};

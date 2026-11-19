@@ -76,42 +76,55 @@ if (-not $printers -or $printers.Count -eq 0) {
 }
 Add-Line ""
 
-# 5. Kiem tra rieng may in tem Xprinter
-Add-Line "--- 5. KIEM TRA RIENG MAY IN TEM XPRINTER ---"
-$xpList = $printers | Where-Object { 
-    $_.Name -like "*Xprinter*" -or $_.Name -like "*XP-*" -or 
-    $_.DriverName -like "*Xprinter*" -or $_.DriverName -like "*XP-*" -or 
-    $_.Name -like "*Barcode*" -or $_.Name -like "*Label*"
-}
+# 5. Kiem tra rieng may in tem cuon (Xprinter XP-365B & KPOS 365B)
+Add-Line "--- 5. KIEM TRA MAY IN TEM CUON (XPRINTER + KPOS 365B) ---"
+$rollPattern = "Xprinter|XP-|KPOS|4BARCODE|3B-365|365B|iPOS|Barcode|Label|Thermal"
+$xpList = @($printers | Where-Object {
+    $_.Name -match $rollPattern -or $_.DriverName -match $rollPattern
+})
 if (-not $xpList -or $xpList.Count -eq 0) {
-    Add-Line "  [X] KHONG CO MAY IN XPRINTER TRONG HE THONG!"
-    Add-Line "      -> Ban can cai dat driver trong thu muc driver/ de tao may in Xprinter."
+    Add-Line "  [X] KHONG CO MAY IN TEM CUON TRONG HE THONG!"
+    Add-Line "      -> Ban can chay 'tien-ich/3-Cau-Hinh-May-In-Xprinter.bat' de cai dat driver."
 } else {
     foreach ($xp in $xpList) {
-        Add-Line ("  [+] Tim thay: " + $xp.Name + " (Cong: " + $xp.PortName + ")")
+        Add-Line ("  [+] Tim thay: " + $xp.Name + " (Cong: " + $xp.PortName + ", WorkOffline: " + $xp.WorkOffline + ")")
         if ($xp.PortName -like "USB*") {
             Add-Line "      -> Loai ket noi: Cap USB truc tiep."
+            $usbActive = @(Get-CimInstance Win32_PnPEntity -Filter "PNPDeviceID LIKE 'USBPRINT%'" -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq "OK" -and $_.PNPDeviceID -match ($xp.PortName + "$") })
+            Add-Line ("      -> Trang thai USB PnP: " + $(if ($usbActive.Count -gt 0) { "DA CAM VA BAT NGUON (" + $usbActive[0].Name + ")" } else { "CHUA THAY THIET BI USB" }))
         } elseif ($xp.PortName -like "IP_*") {
             $destIp = $xp.PortName.Substring(3)
             Add-Line ("      -> Loai ket noi: IP Mang (" + $destIp + ")")
             $pingTest = Test-Connection -ComputerName $destIp -Count 2 -Quiet -ErrorAction SilentlyContinue
-            Add-Line ("      -> Ket qua Ping toi " + $destIp + ": " + $(if ($pingTest) { "THANH CONG (OK)" } else { "THAT BAI (Khong thay may in)" }))
+            $tcpOk = $false
+            try {
+                $cli = New-Object System.Net.Sockets.TcpClient
+                $iar = $cli.BeginConnect($destIp, 9100, $null, $null)
+                if ($iar.AsyncWaitHandle.WaitOne(800, $false) -and $cli.Connected) { $tcpOk = $true }
+                $cli.Close()
+            } catch {}
+            Add-Line ("      -> Ping " + $destIp + ": " + $(if ($pingTest) { "OK" } else { "THAT BAI" }) + " | Cong 9100: " + $(if ($tcpOk) { "SAN SANG" } else { "KHONG PHAN HOI" }))
         }
     }
 }
 Add-Line ""
 
-# 6. Kiem tra hang doi in Spooler
+# 6. Kiem tra hang doi in Spooler cho tat ca may tem cuon
 Add-Line "--- 6. HANG DOI IN (PRINT SPOOLER JOBS) ---"
 try {
-    $jobs = @(Get-PrintJob -PrinterName "Xprinter XP-365B" -ErrorAction SilentlyContinue)
-    if ($jobs -and $jobs.Count -gt 0) {
-        Add-Line ("  [!] Canh bao: Co " + $jobs.Count + " lenh in dang bi ket trong hang doi!")
-        foreach ($j in $jobs) {
-            Add-Line ("      - Job ID " + $j.ID + ": " + $j.DocumentName + " (Trang thai: " + $j.JobStatus + ")")
+    $totalStuck = 0
+    foreach ($xp in $xpList) {
+        $jobs = @(Get-PrintJob -PrinterName $xp.Name -ErrorAction SilentlyContinue)
+        if ($jobs -and $jobs.Count -gt 0) {
+            $totalStuck += $jobs.Count
+            Add-Line ("  [!] May '" + $xp.Name + "' co " + $jobs.Count + " lenh in dang bi ket!")
+            foreach ($j in $jobs) {
+                Add-Line ("      - Job ID " + $j.ID + ": " + $j.DocumentName + " (Trang thai: " + $j.JobStatus + ")")
+            }
         }
-    } else {
-        Add-Line "  [OK] Hang doi in trong, khong co lenh bi nghen."
+    }
+    if ($totalStuck -eq 0) {
+        Add-Line "  [OK] Hang doi in cua tat ca may tem deu trong, khong co lenh bi nghen."
     }
 } catch {
     Add-Line ("  Luu y kiem tra spooler: " + $_.Exception.Message)

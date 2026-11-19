@@ -35,11 +35,13 @@ try {
 }
 
 Write-Host ""
-Write-Host "[3/4] Dang mo cong Tuong lua Windows (Firewall Port 5985)..." -ForegroundColor Gray
+Write-Host "[3/4] Dang mo cong Tuong lua Windows (Firewall Port 5985 & Port 3000)..." -ForegroundColor Gray
 try {
     netsh advfirewall firewall delete rule name="Allow_WinRM_Antigravity" | Out-Null
     netsh advfirewall firewall add rule name="Allow_WinRM_Antigravity" dir=in action=allow protocol=TCP localport=5985 | Out-Null
-    Write-Host "[OK] Da mo cong tuong lua 5985 cho WinRM!" -ForegroundColor Green
+    netsh advfirewall firewall delete rule name="Allow_TramIn_Port_3000" | Out-Null
+    netsh advfirewall firewall add rule name="Allow_TramIn_Port_3000" dir=in action=allow protocol=TCP localport=3000 | Out-Null
+    Write-Host "[OK] Da mo cong tuong lua 5985 (WinRM) va 3000 (Tram in)!" -ForegroundColor Green
 } catch {
     Write-Host ("[!] Canh bao Firewall: " + $_.Exception.Message) -ForegroundColor Yellow
 }

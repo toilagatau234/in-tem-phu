@@ -97,8 +97,8 @@
         <button type="button" class="printer-card active" id="btn-printer-xprinter" data-printer="xprinter" title="Khuyên dùng cho kho: Máy in mã vạch / tem cuộn nhiệt bóc dán ngay">
           <div class="printer-card-head">
             <span class="printer-icon">🏷️</span>
-            <span class="printer-name">Xprinter XP-365B</span>
-            <span class="printer-badge-rec">Khuyên dùng</span>
+            <span class="printer-name" id="label-printer-roll-name">Xprinter XP-365B</span>
+            <span class="printer-badge-rec" id="badge-printer-roll">Khuyên dùng</span>
           </div>
           <!-- <div class="printer-card-desc">Tem cuộn <b>58×40mm</b> (Bóc dán ngay)</div> -->
         </button>
@@ -110,6 +110,11 @@
           </div>
           <!-- <div class="printer-card-desc">Khổ giấy <b>A4</b> (Nhiều tem/tờ cắt kéo)</div> -->
         </button>
+      </div>
+      <!-- Tạm thời: Điều phối song song 2 máy in tem cuộn 58x40mm -->
+      <div class="roll-parallel-bar" id="roll-parallel-bar" style="display: none;">
+        <div class="roll-parallel-status" id="roll-parallel-status"></div>
+        <div class="roll-parallel-modes" id="roll-parallel-modes" role="group" aria-label="Chế độ chia việc tem cuộn"></div>
       </div>
     </div>
 
@@ -239,6 +244,7 @@
           <div class="input-wrap">
             <textarea id="smart-paste-input" rows="2" placeholder="Dán (Ctrl+V) text đơn hàng copy từ KiotViet vào đây để tự động điền..."></textarea>
           </div>
+          <div id="smart-paste-suggestions" class="smart-paste-suggestions" style="display: none;"></div>
           <div class="smart-paste-hints">
             <span>💡 Copy cả cụm HĐ, tên, SĐT, địa chỉ rồi paste vào đây!</span>
             <button type="button" class="btn-link-help" id="btn-kiot-guide">🔗 Cách lấy đơn 1-Click</button>
@@ -249,7 +255,10 @@
         <div class="field">
           <div style="display: grid; grid-template-columns: 1.1fr 1fr; gap: var(--space-2);">
             <div>
-              <label class="field-label" for="shipping-order-code">1. Mã hóa đơn (HĐ)</label>
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                <label class="field-label" for="shipping-order-code" style="margin: 0;">1. Mã hóa đơn (HĐ)</label>
+                <button type="button" class="btn-text-sm" id="btn-fetch-kiot-order" title="Kéo đơn trực tiếp từ KiotViet API bằng mã HĐ">⚡ Kéo đơn Kiot</button>
+              </div>
               <div class="input-wrap">
                 <input id="shipping-order-code" type="text" value="33922" placeholder="Ví dụ: 33922">
               </div>
@@ -262,6 +271,7 @@
               </div>
             </div>
           </div>
+          <div id="kiot-products-box" class="kiot-products-box" style="display: none;"></div>
           <div class="stepper" style="margin-top: var(--space-2);">
             <button class="stepper-btn" type="button" id="btn-shipping-minus" title="Giảm 1 kiện">
               <svg class="icon"><use href="#i-minus"/></svg>
@@ -451,6 +461,17 @@
       <!-- Khối Ghép 3: Phiếu Kiện Chành Xe -->
       <div class="mixed-builder-card" id="mixed-group-shipping" style="display: none;">
         <span class="mixed-builder-title">+ Thêm đơn kiện vào tờ ghép:</span>
+        <div class="smart-paste-box" style="margin-bottom: var(--space-2); padding: 10px;">
+          <div class="smart-paste-head">
+            <span class="smart-paste-title">⚡ Nhập nhanh KiotViet:</span>
+            <button type="button" class="btn-paste-clipboard" id="btn-mix-paste-clipboard" title="Đọc đơn KiotViet từ Clipboard điền vào dòng thêm">
+              📋 Dán Clipboard
+            </button>
+          </div>
+          <div class="input-wrap">
+            <textarea id="mix-smart-paste-input" rows="1" placeholder="Hoặc dán (Ctrl+V) text KiotViet vào đây..."></textarea>
+          </div>
+        </div>
         <div class="mixed-row-inputs">
           <div class="field">
             <label class="field-label" for="mix-ship-hd">Mã hóa đơn (HĐ)</label>
@@ -602,7 +623,7 @@
         <div class="guide-step-title">Cách 2: Tiện ích 1-Click từ KiotViet (Không cần Copy)</div>
         <p>Kéo nút bên dưới thả lên <b>Thanh Dấu Trang (Bookmarks bar)</b> của Chrome / Cốc Cốc / Edge:</p>
         <div style="text-align: center; margin: 8px 0;">
-          <a class="bookmarklet-btn" id="kiot-bookmarklet-link" href="javascript:(function(){var s=window.getSelection().toString();var t=s||document.body.innerText;var hd=(t.match(/(?:HĐ|HD|Mã\s*(?:HĐ|hóa\s*đơn|đơn))\s*[:：]?\s*([A-Za-z0-9_-]+)/i)||[])[1]||'';var phone=(t.match(/(?:0|\+84)(?:3|5|7|8|9)\d{8}/)||[])[0]||'';var kien=(t.match(/(\d+)\s*(?:kiện|thùng)/i)||[])[1]||'1';var rec=(t.match(/(?:Khách\s*hàng|Người\s*nhận|Tên\s*KH)\s*[:：]?\s*([^\n\r]+)/i)||[])[1]||'';if(phone&&rec.indexOf(phone)!==-1){rec=rec.replace(phone,'').trim();}var addr=(t.match(/(?:Địa\s*chỉ|Gửi\s*[vV]ề|Khu\s*vực)\s*[:：]?\s*([^\n\r]+)/i)||[])[1]||'';addr=addr.replace(/\s+\d+\s*(?:kiện|thùng).*$/i,'').trim();var u=location.origin+'/?cat=shipping-label&hd='+encodeURIComponent(hd)+'&rec='+encodeURIComponent(rec)+'&phone='+encodeURIComponent(phone)+'&addr='+encodeURIComponent(addr)+'&count='+encodeURIComponent(kien);window.open(u,'_blank');})();" title="Kéo nút này thả lên thanh Dấu trang trình duyệt">
+          <a class="bookmarklet-btn" id="kiot-bookmarklet-link" href="javascript:void(0)" title="Kéo nút này thả lên thanh Dấu trang trình duyệt">
             🏷️ In Phiếu Kiện
           </a>
         </div>
@@ -610,14 +631,18 @@
       </div>
 
       <div class="guide-step-card">
-        <div class="guide-step-title">Cách 3: KiotViet Open API (Kết nối trực tiếp)</div>
-        <p>Nếu gian hàng có đăng ký KiotViet Open API, chỉ cần gõ mã HĐ hoặc bắn mã vạch là hệ thống tự kéo đơn từ KiotViet về máy.</p>
+        <div class="guide-step-title">Cách 3: KiotViet Open API (Kết nối trực tiếp & Tự động)</div>
+        <p>Gõ mã HĐ vào ô và bấm nút <b>⚡ Kéo đơn Kiot</b>: hệ thống sẽ tự động điền Tên, SĐT, Địa chỉ khách và hiển thị danh sách hàng hóa để in tem phụ.</p>
+        <div style="background: var(--surface); padding: 8px 12px; border-radius: var(--radius-sm); border: 1px dashed var(--border-strong); font-size: 11px; margin-top: 6px;">
+          <b>🔒 Bảo mật Blackbox:</b> Copy file <code>kiotviet.env.example</code> thành <code>kiotviet.env</code> và tự điền 3 mã (Retailer, Client ID, Client Secret). File này được bảo vệ tuyệt đối trên máy tính nội bộ của bạn.
+        </div>
       </div>
     </div>
   </div>
 </div>
 
 <script src="js/data.js"></script>
+<script src="js/kiotviet-parser.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

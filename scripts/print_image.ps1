@@ -7,7 +7,8 @@ param(
     [int]$TotalCount = 0,
     [int]$StartNumber = 1,
     [int]$TestPreview = 0,
-    [string]$DocumentName = "DTL In Tem Phu"
+    [string]$DocumentName = "DTL In Tem Phu",
+    [string]$PaperMode = "auto"
 )
 
 Add-Type -AssemblyName System.Drawing
@@ -56,12 +57,15 @@ $doc = New-Object System.Drawing.Printing.PrintDocument
 $doc.PrinterSettings.PrinterName = $PrinterName
 $doc.DocumentName = $DocumentName
 
+$rollNameRegex = "Xprinter|XP-|KPOS|4BARCODE|3B-365|365B|iPOS|Barcode|Label|Thermal|Gprinter|HPRT"
+$isRollPrinter = ($PaperMode -eq "roll58x40") -or ($PaperMode -eq "auto" -and ($PrinterName -match $rollNameRegex))
+
 if ($TestPreview -eq 0 -and -not $doc.PrinterSettings.IsValid) {
     # Tu dong tim may in tuong thich neu ten bi lech (VD: Copy 1 hoac viet tat)
     $installed = [System.Drawing.Printing.PrinterSettings]::InstalledPrinters
     $alt = $null
-    if ($PrinterName -like "*Xprinter*" -or $PrinterName -like "*XP-*" -or $PrinterName -like "*Barcode*" -or $PrinterName -like "*Label*" -or $PrinterName -like "*Thermal*") {
-        $alt = $installed | Where-Object { $_ -like "*Xprinter*" -or $_ -like "*XP-*" -or $_ -like "*Barcode*" -or $_ -like "*Label*" -or $_ -like "*Thermal*" } | Select-Object -First 1
+    if ($isRollPrinter) {
+        $alt = $installed | Where-Object { $_ -match $rollNameRegex } | Select-Object -First 1
     } elseif ($PrinterName -like "*Canon*" -or $PrinterName -like "*Brother*" -or $PrinterName -like "*HP*") {
         $alt = $installed | Where-Object { $_ -like "*Canon*" -or $_ -like "*Brother*" -or $_ -like "*HP*" -or $_ -like "*Epson*" } | Select-Object -First 1
     }
@@ -77,7 +81,7 @@ if ($TestPreview -eq 0 -and -not $doc.PrinterSettings.IsValid) {
 }
 
 # 2. Cau hinh kho giay va chieu in (Roll 58x40 hoac Van phong A4: Brother, Canon, HP...)
-if ($PrinterName -like "*Xprinter*" -or $PrinterName -like "*XP-*" -or $PrinterName -like "*Barcode*" -or $PrinterName -like "*Label*" -or $PrinterName -like "*Thermal*") {
+if ($isRollPrinter) {
     $foundPaper = $null
     # Tim kho theo kich thuoc thuc te ~58x40mm (Width 220-235, Height 150-165)
     foreach ($p in $doc.PrinterSettings.PaperSizes) {

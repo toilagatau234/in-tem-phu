@@ -1,4 +1,7 @@
 @echo off
+REM ===================================================================
+REM TAT TRAM IN TEM TU DONG (XPRINTER + KPOS 365B) TREN CONG 3000
+REM ===================================================================
 title TAT TRAM IN TEM - KHO DAI TAI LOI
 cd /d "%~dp0"
 

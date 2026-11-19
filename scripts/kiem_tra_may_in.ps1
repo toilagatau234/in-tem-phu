@@ -1,7 +1,7 @@
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
 Write-Host "===================================================================" -ForegroundColor Cyan
-Write-Host "   CONG CU CHAN DOAN TOAN DIEN MAY IN TEM - KHO DAI TAI LOI       " -ForegroundColor Cyan
+Write-Host "   CONG CU CHAN DOAN TOAN DIEN 2 MAY IN TEM (XPRINTER + KPOS)     " -ForegroundColor Cyan
 Write-Host "===================================================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -54,92 +54,159 @@ if ($foundBrowser) {
 }
 Write-Host ""
 
+# 3b. Tu dong nhan dien KPOS qua USB neu dang cam
+$setupUsb = Join-Path $PSScriptRoot "setup_kpos_usb.ps1"
+if (Test-Path $setupUsb) {
+    & $setupUsb -Silent | Out-Null
+}
+
+# Lay IP hien tai cua may tinh de canh bao neu khac dai mang voi may in (VD: 192.168.123.1 vs 192.168.1.x)
+$localSubnets = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.InterfaceAlias -notlike "*Loopback*" -and $_.IPAddress -notlike "169.254*" } | ForEach-Object { $_.IPAddress })
+
 # 4. Kiem tra may in trong he thong Windows
-Write-Host "--- 3. KIEM TRA MAY IN TRONG HE THONG WINDOWS ---" -ForegroundColor Cyan
+Write-Host "--- 3. KIEM TRA MAY IN TEM CUON (XPRINTER XP-365B & KPOS 365B) ---" -ForegroundColor Cyan
 $allPrinters = @(Get-CimInstance Win32_Printer -ErrorAction SilentlyContinue)
+$xprinters = @()
+
 if (-not $allPrinters -or $allPrinters.Count -eq 0) {
     Write-Host "[X] Khong lay duoc danh sach may in trong Windows." -ForegroundColor Red
 } else {
     Write-Host ("Tong so may in da cai: " + $allPrinters.Count) -ForegroundColor Gray
-    
-    # Tim may in Xprinter
-    $xprinters = $allPrinters | Where-Object { 
-        $_.Name -like "*Xprinter*" -or $_.Name -like "*XP-*" -or 
-        $_.DriverName -like "*Xprinter*" -or $_.DriverName -like "*XP-*" -or 
-        $_.Name -like "*Barcode*" -or $_.Name -like "*Label*"
-    }
+
+    $rollPattern = "Xprinter|XP-|KPOS|4BARCODE|3B-365|365B|iPOS|Barcode|Label|Thermal"
+    $xprinters = @($allPrinters | Where-Object {
+        $_.Name -match $rollPattern -or $_.DriverName -match $rollPattern
+    } | Sort-Object { if ($_.Name -match "Xprinter|XP-365") { 0 } else { 1 } }, Name)
 
     if (-not $xprinters -or $xprinters.Count -eq 0) {
         Write-Host ""
-        Write-Host "[X] NGUYEN NHAN CHINH: CHUA CAI DRIVER XPRINTER TRONG WINDOWS!" -ForegroundColor Red
-        Write-Host "    -> He thong chua tim thay bat ky may in nao ten Xprinter / XP-365B." -ForegroundColor Yellow
+        Write-Host "[X] NGUYEN NHAN CHINH: CHUA CAI DRIVER MAY IN TEM TRONG WINDOWS!" -ForegroundColor Red
+        Write-Host "    -> He thong chua tim thay Xprinter XP-365B hay KPOS 365B." -ForegroundColor Yellow
         Write-Host "    -> HUONG DAN KHAC PHUC:" -ForegroundColor Yellow
-        Write-Host "       1. Chay file 'Cau-Hinh-May-In-Xprinter.bat' (Chon 'Run as administrator')" -ForegroundColor White
+        Write-Host "       1. Chay file '3-Cau-Hinh-May-In-Xprinter.bat' (Chon 'Run as administrator')" -ForegroundColor White
         Write-Host "       2. Cai dat Driver theo huong dan tren man hinh Seagull." -ForegroundColor White
     } else {
         foreach ($xp in $xprinters) {
+            $roleLabel = if ($xp.Name -match "Xprinter|XP-365") { "MAY CHINH / DU PHONG MAC DINH" } else { "MAY SONG SONG" }
             Write-Host ""
-            Write-Host ("  [+] May in tem tim thay: " + $xp.Name) -ForegroundColor Green
+            Write-Host ("  [+] May in tem tim thay: " + $xp.Name + " [" + $roleLabel + "]") -ForegroundColor Green
             Write-Host ("      - Driver       : " + $xp.DriverName) -ForegroundColor Gray
             Write-Host ("      - Cong ket noi : " + $xp.PortName) -ForegroundColor Yellow
-            Write-Host ("      - Mac dinh     : " + $xp.Default) -ForegroundColor Gray
-            
-            # Kiem tra cong ket noi
-            $port = $xp.PortName
+            Write-Host ("      - WorkOffline  : " + $xp.WorkOffline) -ForegroundColor Gray
+
+            $port = [string]$xp.PortName
+            $xp | Add-Member -NotePropertyName "_LiveStatus" -NotePropertyValue "CHUA RO" -Force
             if ($port -like "USB*") {
                 Write-Host "      -> KET NOI: Cap USB truc tiep." -ForegroundColor Cyan
-                Write-Host "         Luu y: May in cam day USB thi KHONG duoc chay Doi-IP-May-In.bat!" -ForegroundColor Cyan
+                $usbActive = @(Get-CimInstance Win32_PnPEntity -Filter "PNPDeviceID LIKE 'USBPRINT%'" -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq "OK" -and $_.PNPDeviceID -match ($port + "$") })
+                if ($usbActive.Count -gt 0) {
+                    $xp._LiveStatus = "ONLINE (USB)"
+                    Write-Host ("         [OK] Thiet bi USB dang bat nguon va ket noi tot (" + $usbActive[0].Name + ").") -ForegroundColor Green
+                } else {
+                    $xp._LiveStatus = "OFFLINE (USB chua cam/tat nguon)"
+                    Write-Host ("         [!] Chua thay thiet bi USB bat nguon tai cong " + $port + ".") -ForegroundColor Yellow
+                }
             } elseif ($port -like "IP_*") {
                 $targetIp = $port.Substring(3)
-                Write-Host ("      -> KET NOI: Mang LAN / IP (" + $targetIp + ")") -ForegroundColor Cyan
-                Write-Host ("         Dang ping thu toi IP " + $targetIp + "...") -ForegroundColor Gray
+                Write-Host ("      -> KET NOI: Mang LAN / Ethernet (" + $targetIp + ")") -ForegroundColor Cyan
+                Write-Host ("         Dang kiem tra ping va cong in 9100 toi " + $targetIp + "...") -ForegroundColor Gray
                 $pingRes = Test-Connection -ComputerName $targetIp -Count 2 -Quiet -ErrorAction SilentlyContinue
-                if ($pingRes) {
-                    Write-Host ("         [OK] PING THANH CONG toi IP " + $targetIp + "! Duong truyen mang tot.") -ForegroundColor Green
+                $tcpOk = $false
+                try {
+                    $client = New-Object System.Net.Sockets.TcpClient
+                    $iar = $client.BeginConnect($targetIp, 9100, $null, $null)
+                    if ($iar.AsyncWaitHandle.WaitOne(800, $false) -and $client.Connected) {
+                        $tcpOk = $true
+                    }
+                    $client.Close()
+                } catch {}
+
+                if ($tcpOk) {
+                    $xp._LiveStatus = "ONLINE (LAN 9100)"
+                    Write-Host ("         [OK] KET NOI THANH CONG toi " + $targetIp + ":9100 (Ping=" + $pingRes + ")!") -ForegroundColor Green
+                } elseif ($pingRes) {
+                    $xp._LiveStatus = "CHUA SAN SANG (9100 dong)"
+                    Write-Host ("         [!] Ping OK nhung cong 9100 khong phan hoi tai " + $targetIp + "!") -ForegroundColor Yellow
                 } else {
-                    Write-Host ("         [X] PING THAT BAI toi IP " + $targetIp + "!") -ForegroundColor Red
-                    Write-Host "             NGUYEN NHAN: May in dang tat nguon, hoac rut day mang, hoac sai IP!" -ForegroundColor Yellow
-                    Write-Host "             Hay tat may in -> Giu nut FEED -> Bat nguon de in phieu xem IP dung." -ForegroundColor Yellow
+                    $xp._LiveStatus = "OFFLINE (Mat ket noi IP)"
+                    Write-Host ("         [X] KHONG KET NOI DUOC toi IP " + $targetIp + "!") -ForegroundColor Red
+                    Write-Host "             NGUYEN NHAN: May in dang tat nguon, dut day mang, hoac khac dai mang!" -ForegroundColor Yellow
+                    if ($localSubnets.Count -gt 0) {
+                        $ipPrefix = ($targetIp.Split(".")[0..2] -join ".")
+                        $sameSubnet = $localSubnets | Where-Object { $_ -like ($ipPrefix + ".*") }
+                        if (-not $sameSubnet) {
+                            Write-Host ("             [LUU Y] IP may tinh hien tai la (" + ($localSubnets -join ", ") + "), khac dai mang voi " + $targetIp + "!") -ForegroundColor Yellow
+                        }
+                    }
                 }
             } else {
+                $xp._LiveStatus = "KHAC (" + $port + ")"
                 Write-Host ("      -> Cong ket noi khac: " + $port) -ForegroundColor Gray
             }
+        }
+
+        Write-Host ""
+        Write-Host "  --- BANG TOM TAT TRANG THAI 2 MAY ---" -ForegroundColor Cyan
+        foreach ($xp in $xprinters) {
+            $color = if ($xp._LiveStatus -like "ONLINE*") { "Green" } else { "Yellow" }
+            Write-Host ("  * {0,-22} | {1,-18} | {2}" -f $xp.Name, $xp.PortName, $xp._LiveStatus) -ForegroundColor $color
         }
     }
 }
 Write-Host ""
 
-# 5. Kiem tra lenh in dang bi nghen (Print Queue / Spooler)
+# 4b. Kiem tra trang thai Server Node.js neu dang chay
+Write-Host "--- 3B. KIEM TRA TRAM IN NODE.JS (CONG 3000) ---" -ForegroundColor Cyan
+try {
+    $apiRes = Invoke-RestMethod -Uri "http://127.0.0.1:3000/api/printers" -TimeoutSec 3 -ErrorAction Stop
+    $readyNames = @($apiRes.readyRollPrinters)
+    Write-Host ("[OK] Server dang chay! May tem cuon san sang: " + $(if ($readyNames.Count -gt 0) { $readyNames -join ", " } else { "Chua co may nao online" })) -ForegroundColor Green
+} catch {
+    Write-Host "[*] Server Node.js chua chay (mo '1-Khoi-Dong-Tram-In.bat' khi su dung)." -ForegroundColor Gray
+}
+Write-Host ""
+
+# 5. Kiem tra lenh in dang bi nghen (Print Queue / Spooler) cho CA 2 MAY
 Write-Host "--- 4. KIEM TRA HANG DOI IN (PRINT SPOOLER) ---" -ForegroundColor Cyan
 try {
-    $stuckJobs = @(Get-PrintJob -PrinterName "Xprinter XP-365B" -ErrorAction SilentlyContinue)
-    if ($stuckJobs -and $stuckJobs.Count -gt 0) {
-        Write-Host ("[!] CANH BAO: Co " + $stuckJobs.Count + " lenh in dang bi ket/cho trong hang doi!") -ForegroundColor Yellow
-        Write-Host "    -> Neu may in bi loi truoc do, cac lenh cu co the lam tac may in." -ForegroundColor Yellow
-        $clearAns = Read-Host "    Ban co muon xoa sach cac lenh in bi ket nay khong? (y/n)"
+    $allStuckJobs = @()
+    foreach ($xp in $xprinters) {
+        $jobs = @(Get-PrintJob -PrinterName $xp.Name -ErrorAction SilentlyContinue)
+        if ($jobs.Count -gt 0) {
+            $allStuckJobs += $jobs
+            Write-Host ("[!] CANH BAO: May '" + $xp.Name + "' co " + $jobs.Count + " lenh dang bi ket!") -ForegroundColor Yellow
+        }
+    }
+    if ($allStuckJobs.Count -gt 0) {
+        $clearAns = Read-Host "    Ban co muon xoa sach cac lenh in bi ket tren tat ca may in khong? (y/n)"
         if ($clearAns -and $clearAns.Trim().ToLower() -eq "y") {
-            foreach ($j in $stuckJobs) {
-                Remove-PrintJob -PrinterName "Xprinter XP-365B" -ID $j.ID -ErrorAction SilentlyContinue
+            foreach ($xp in $xprinters) {
+                Get-PrintJob -PrinterName $xp.Name -ErrorAction SilentlyContinue | Remove-PrintJob -ErrorAction SilentlyContinue
             }
             Write-Host "    [OK] Da xoa sach hang doi in cu!" -ForegroundColor Green
         }
     } else {
-        Write-Host "[OK] Hang doi in trong, khong co lenh bi ket." -ForegroundColor Green
+        Write-Host "[OK] Hang doi in cua tat ca may tem deu trong, khong co lenh bi ket." -ForegroundColor Green
     }
 } catch {
     Write-Host "[Luu y] Khong kiem tra duoc hang doi in: $($_.Exception.Message)" -ForegroundColor Gray
 }
 Write-Host ""
 
-# 6. Tuy chon in thu 1 tem test de kiem tra thuc te
+# 6. Tuy chon in thu 1 tem test tren CA 2 MAY hoac tung may
 Write-Host "===================================================================" -ForegroundColor Cyan
-Write-Host "  TEST THUC TE: IN 1 TEM TEST DUY NHAT (Khong lang phi giay)      " -ForegroundColor Cyan
+Write-Host "  TEST THUC TE: IN 1 TEM TEST (XPRINTER + KPOS)                    " -ForegroundColor Cyan
 Write-Host "===================================================================" -ForegroundColor Cyan
-$testChoice = Read-Host "Ban co muon in thu 1 TEM TEST ra may in ngay bay gio khong? (y/n)"
-if ($testChoice -and ($testChoice.Trim().ToLower() -eq "y")) {
+Write-Host "  [1] In 1 tem test CA 2 MAY (Xprinter + KPOS)  [Hoac go y]" -ForegroundColor Green
+Write-Host "  [2] Chi in 1 tem test may Xprinter" -ForegroundColor White
+Write-Host "  [3] Chi in 1 tem test may KPOS" -ForegroundColor White
+Write-Host "  [0] Bo qua khong in test" -ForegroundColor Gray
+$testChoice = Read-Host "Nhap lua chon cua ban (1/2/3/0)"
+if ($testChoice) { $testChoice = $testChoice.Trim().ToLower() }
+if ($testChoice -eq "y" -or $testChoice -eq "1" -or $testChoice -eq "2" -or $testChoice -eq "3") {
     $psPrint = Join-Path $PSScriptRoot "print_image.ps1"
     $testPng = Join-Path $PSScriptRoot "..\data_debug\test_sample.png"
-    
+
     if (-not (Test-Path $testPng)) {
         Add-Type -AssemblyName System.Drawing
         $bmp = New-Object System.Drawing.Bitmap 219, 151
@@ -158,19 +225,36 @@ if ($testChoice -and ($testChoice.Trim().ToLower() -eq "y")) {
         $bmp.Dispose()
     }
 
-    # Tim ten may in thuc te de in
-    $targetName = "Xprinter XP-365B"
-    if ($xprinters -and $xprinters.Count -gt 0) {
-        $targetName = $xprinters[0].Name
+    $targetsToTest = @($xprinters)
+    if ($testChoice -eq "2") {
+        $targetsToTest = @($xprinters | Where-Object { $_.Name -match "Xprinter|XP-365" })
+    } elseif ($testChoice -eq "3") {
+        $targetsToTest = @($xprinters | Where-Object { $_.Name -match "KPOS|4BARCODE|3B-365" })
     }
 
-    Write-Host ("Dang gui lenh in 1 tem thu toi: " + $targetName + "...") -ForegroundColor Gray
-    try {
-        powershell -NoProfile -ExecutionPolicy Bypass -File $psPrint -ImagePath $testPng -PrinterName $targetName -Copies 1 -ShowNumbering 0
-        Write-Host ""
-        Write-Host "[OK] Lenh in da duoc gui vao may in! Hay kiem tra xem tem co chay ra khong." -ForegroundColor Green
-    } catch {
-        Write-Host ("[X] Loi khi gui lenh in: " + $_.Exception.Message) -ForegroundColor Red
+    if (-not $targetsToTest -or $targetsToTest.Count -eq 0) {
+        Write-Host "[X] Khong tim thay may in tem phu hop de test!" -ForegroundColor Red
+    } else {
+        Write-Host ("Dang gui 1 tem test cho " + $targetsToTest.Count + " may in:") -ForegroundColor Cyan
+        foreach ($xp in $targetsToTest) {
+            $tName = $xp.Name
+            Write-Host ""
+            Write-Host ("-> Dang gui 1 tem test toi: " + $tName + " (" + $xp.PortName + ")...") -ForegroundColor Gray
+            try {
+                $out = powershell -NoProfile -ExecutionPolicy Bypass -File $psPrint -ImagePath $testPng -PrinterName $tName -Copies 1 -ShowNumbering 0 -PaperMode "roll58x40" 2>&1
+                if ($LASTEXITCODE -eq 0) {
+                    Write-Host ("   [OK] Da gui lenh in thanh cong toi '" + $tName + "'! (" + ($out | Select-Object -Last 1) + ")") -ForegroundColor Green
+                } else {
+                    Write-Host ("   [X] Loi khi in toi '" + $tName + "': " + ($out -join " ")) -ForegroundColor Red
+                }
+            } catch {
+                Write-Host ("   [X] Loi khi gui lenh in toi '" + $tName + "': " + $_.Exception.Message) -ForegroundColor Red
+            }
+        }
+        if ($testChoice -in @("y","1") -and $xprinters.Count -lt 2) {
+            Write-Host ""
+            Write-Host "[LUU Y] Moi phat hien 1 may in tem! Neu chua thay may thu 2, hay chay '3-Cau-Hinh-May-In-Xprinter.bat' de cau hinh them." -ForegroundColor Yellow
+        }
     }
 }
 

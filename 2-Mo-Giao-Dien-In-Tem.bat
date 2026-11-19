@@ -1,4 +1,7 @@
 @echo off
+REM ===================================================================
+REM MO GIAO DIEN IN TEM PHU (HO TRO XPRINTER XP-365B + KPOS 365B + A4)
+REM ===================================================================
 title MO GIAO DIEN IN TEM PHU
 cd /d "%~dp0"
 
