@@ -29,13 +29,13 @@ try {
     $resolvedAppDir = (Resolve-Path $AppDir).Path
     $gitSafeDir = $resolvedAppDir -replace '\\', '/'
     Write-Host "[1/4] Dang cap nhat ma nguon tu origin/main (giu nguyen data/, logs/, kiotviet.env)..."
-    git -c "safe.directory=$gitSafeDir" -c "safe.directory=*" fetch origin main
+    git -c "safe.directory=$gitSafeDir" -c "safe.directory=*" fetch https://github.com/toilagatau234/in-tem-phu.git main
     if ($LASTEXITCODE -ne 0) {
         throw "git fetch origin main that bai"
     }
-    git -c "safe.directory=$gitSafeDir" -c "safe.directory=*" reset --hard origin/main
+    git -c "safe.directory=$gitSafeDir" -c "safe.directory=*" reset --hard FETCH_HEAD
     if ($LASTEXITCODE -ne 0) {
-        throw "git reset --hard origin/main that bai"
+        throw "git reset --hard FETCH_HEAD that bai"
     }
 } finally {
     Pop-Location
