@@ -19,25 +19,16 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Run unit, DB, security and module checks
-        shell: powershell
+        shell: cmd
         run: |
-          $ErrorActionPreference = "Stop"
-          node tests/db_admin_test.js
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node tests/modular_app_test.js
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node tests/mixed_isolation_plastic_chips_test.js
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node tests/desktop_a4_routing_test.js
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node tests/storage_slip_test.js
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node tests/multi_fix_test.js
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node tests/kiotviet_parser_test.js
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node tests/designer_verify_test.js
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tests/db_admin_test.js || exit /b 1
+          node tests/modular_app_test.js || exit /b 1
+          node tests/mixed_isolation_plastic_chips_test.js || exit /b 1
+          node tests/desktop_a4_routing_test.js || exit /b 1
+          node tests/storage_slip_test.js || exit /b 1
+          node tests/multi_fix_test.js || exit /b 1
+          node tests/kiotviet_parser_test.js || exit /b 1
+          node tests/designer_verify_test.js || exit /b 1
 
   deploy_warehouse:
     name: Auto Update Warehouse PC
@@ -46,10 +37,10 @@ jobs:
     runs-on: [self-hosted, Windows, warehouse]
     steps:
       - name: Pull latest code and restart print server
-        shell: powershell
+        shell: cmd
         run: |
-          $appDir = $env:IN_TEM_PHU_DIR
-          if (-not $appDir -or -not (Test-Path $appDir)) {
-            throw "Bien moi truong IN_TEM_PHU_DIR chua duoc thiet lap. Hay chay tien-ich\9-Cai-Dat-Auto-Update-GitHub.bat tren may kho."
-          }
-          & (Join-Path $appDir "scripts\deploy_warehouse.ps1") -AppDir $appDir -Port 3000
+          if "%IN_TEM_PHU_DIR%"=="" (
+            echo Bien moi truong IN_TEM_PHU_DIR chua duoc thiet lap. Hay chay tien-ich\9-Cai-Dat-Auto-Update-GitHub.bat tren may kho.
+            exit /b 1
+          )
+          powershell -NoProfile -ExecutionPolicy Bypass -File "%IN_TEM_PHU_DIR%\scripts\deploy_warehouse.ps1" -AppDir "%IN_TEM_PHU_DIR%" -Port 3000
