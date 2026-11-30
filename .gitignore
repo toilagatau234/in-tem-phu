@@ -15,12 +15,30 @@ data_debug/
 test_mobile.js
 test_*.js
 *.log
+tests/
 
 # KiotViet Open API Secret Credentials (Never commit)
 kiotviet.env
 kiotviet.json
 kiotviet.config.json
 .env
+
+# Warehouse Database, Logs & Local Admin Auth (Never overwrite/commit)
+data/
+logs/
+admin-auth.json
+admin.env
+
+# Agent & Analysis artifacts (khong day len Git)
+.bangiao/
+session-handoff/
+graphify-out/
+.archify/
+.agent/
+.claude/
+.codex/
+AGENTS.md
+CODEX.md
 
 # OS temporary files
 Thumbs.db

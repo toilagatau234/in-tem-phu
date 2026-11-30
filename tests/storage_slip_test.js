@@ -60,17 +60,18 @@ const appCss = fs.readFileSync('css/app.css', 'utf-8');
 if (!appCss.includes('.parcel-label.storage-label')) throw new Error('css/app.css missing storage-label screen style');
 console.log('✓ css/app.css has screen highlight style for storage-label!');
 
-// 3. Check js/app.js
-const appJs = fs.readFileSync('js/app.js', 'utf-8');
-if (!appJs.includes('hasStorageLabel = (state.shippingIncludeStorage !== false)')) {
-  throw new Error('js/app.js renderPreviewSheets missing hasStorageLabel logic');
+// 3. Check js/app/preview.js & js/app/renderers.js
+const previewJs = fs.readFileSync('js/app/preview.js', 'utf-8');
+const renderersJs = fs.readFileSync('js/app/renderers.js', 'utf-8');
+if (!previewJs.includes('hasStorageLabel = (state.shippingIncludeStorage !== false)')) {
+  throw new Error('js/app/preview.js renderPreviewSheets missing hasStorageLabel logic');
 }
-if (!appJs.includes('gồm 1 phiếu kẹp HĐ')) {
-  throw new Error('js/app.js missing preview badge description for storage slip');
+if (!previewJs.includes('gồm 1 phiếu kẹp HĐ')) {
+  throw new Error('js/app/preview.js missing preview badge description for storage slip');
 }
-if (!appJs.includes('📌 KẸP HÓA ĐƠN LƯU KHO')) {
-  throw new Error('js/app.js missing storage tag on label');
+if (!renderersJs.includes('📌 KẸP HÓA ĐƠN LƯU KHO')) {
+  throw new Error('js/app/renderers.js missing storage tag on label');
 }
-console.log('✓ js/app.js preview and numbering sync verified!');
+console.log('✓ js/app/preview.js & renderers.js preview and numbering sync verified!');
 
 console.log('--- ALL STORAGE SLIP VERIFICATION TESTS PASSED ---');

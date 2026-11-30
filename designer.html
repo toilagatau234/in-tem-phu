@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Thiết Kế Mẫu Tem — Kho Đại Tài Lợi</title>
+  <meta name="color-scheme" content="light dark">
+  <script>
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem('tem.theme'); } catch (e) {}
+      if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/designer.css">
+  <style id="designer-print-page-style">
+    @page { size: A4 portrait; margin: 0; }
+  </style>
+</head>
+<body>
+
+<div class="studio-shell">
+  <!-- ======================================================================
+       1. THANH CÔNG CỤ TRÊN CÙNG (TOP BAR)
+       ====================================================================== -->
+  <header class="studio-topbar">
+    <div class="topbar-left">
+      <a href="index.html" class="btn-back-index" title="Quay lại trang In tem nhanh cho kho">
+        ← Trang In
+      </a>
+      <div class="doc-name-wrap">
+        <input type="text" id="doc-name-input" class="doc-name-input" value="Tem phụ Hũ thuỷ tinh" title="Bấm để đổi tên mẫu tem">
+        <span id="doc-dirty-dot" class="doc-dirty-dot" title="Có thay đổi chưa lưu"></span>
+      </div>
+      <select id="topbar-size-select" class="topbar-size-select" title="Chọn nhanh kích thước tem (mm)"></select>
+    </div>
+
+    <div class="topbar-center">
+      <button type="button" id="btn-undo" class="tb-btn" title="Hoàn tác (Ctrl+Z)">↶</button>
+      <button type="button" id="btn-redo" class="tb-btn" title="Làm lại (Ctrl+Y)">↷</button>
+    </div>
+
+    <div class="topbar-right">
+      <span id="lan-sync-badge" class="lan-sync-badge is-local" title="Trạng thái đồng bộ mẫu qua mạng LAN">⚪ Cục bộ</span>
+      <button type="button" id="btn-save-tpl" class="tb-btn" title="Lưu &amp; đồng bộ mẫu hiện tại (Ctrl+S)">Lưu</button>
+      <button type="button" id="btn-publish-index" class="tb-btn" title="Bật/tắt hiển thị mẫu này trên trang In nhanh cho nhân viên">Xuất bản</button>
+      <div class="tb-more-wrap">
+        <button type="button" id="btn-more-menu" class="tb-btn" title="Thêm tùy chọn (Lưu bản mới, Xuất PNG)" aria-haspopup="true" aria-expanded="false">⋯</button>
+        <div id="tb-more-dropdown" class="tb-more-dropdown" role="menu">
+          <button type="button" id="btn-save-as-tpl" class="tb-dropdown-item" role="menuitem">📄 Lưu thành bản mẫu mới...</button>
+          <button type="button" id="btn-export-png" class="tb-dropdown-item" role="menuitem">🖼 Xuất ảnh PNG (300 DPI)</button>
+        </div>
+      </div>
+      <button type="button" id="btn-open-print" class="tb-btn is-primary" title="Cấu hình &amp; In tem (Ctrl+P)">🖨 In tem</button>
+      <button type="button" id="btn-theme-toggle" class="tb-btn" title="Đổi giao diện Sáng / Tối">◐</button>
+    </div>
+  </header>
+
+  <!-- ======================================================================
+       2. KHÔNG GIAN LÀM VIỆC 3 CỘT
+       ====================================================================== -->
+  <div class="studio-body">
+
+    <!-- CỘT TRÁI: THÊM THẺ (CANVA DRAG) | MẪU TEM | LỚP -->
+    <aside class="studio-left">
+      <div class="left-tabs">
+        <button type="button" class="left-tab-btn active" data-left-tab="elements">Thêm thẻ</button>
+        <button type="button" class="left-tab-btn" data-left-tab="templates">Mẫu tem</button>
+        <button type="button" class="left-tab-btn" data-left-tab="layers">Lớp</button>
+      </div>
+
+      <!-- TAB 1: THÊM THẺ KÉO THẢ -->
+      <div class="left-tab-pane active" id="pane-elements">
+        <!-- <div class="pane-hint">
+          <b>Mẹo:</b> Kéo thả trực tiếp thẻ bên dưới vào trang tem (như Canva) hoặc bấm để thêm ngay.
+        </div> -->
+        <div class="toolbox-grid" id="toolbox-grid"></div>
+
+        <div class="pane-subhead">Biểu tượng kho vận (Kéo thả)</div>
+        <div class="toolbox-icons-grid" id="toolbox-icons-grid"></div>
+      </div>
+
+      <!-- TAB 2: THƯ VIỆN MẪU KHỞI TẠO & MẪU ĐÃ LƯU -->
+      <div class="left-tab-pane" id="pane-templates">
+        <div class="tpl-toolbar">
+          <input type="text" id="tpl-search-input" class="prop-input" placeholder="Tìm tên mẫu hoặc khổ (VD: 58x40)...">
+          <div class="tpl-toolbar-btns">
+            <button type="button" id="btn-new-blank" class="insp-btn is-primary">+ Mẫu mới</button>
+            <button type="button" id="btn-import-json" class="insp-btn" title="Nhập mẫu từ file .json">Nhập JSON</button>
+            <button type="button" id="btn-export-json" class="insp-btn" title="Xuất mẫu hiện tại ra .json">Xuất JSON</button>
+          </div>
+          <input type="file" id="file-import-json" accept=".json,application/json" style="display:none;">
+        </div>
+        <div id="templates-list"></div>
+      </div>
+
+      <!-- TAB 3: QUẢN LÝ LỚP (LAYERS) -->
+      <div class="left-tab-pane" id="pane-layers">
+        <div class="pane-hint">
+          Lớp nằm trên cùng sẽ hiển thị đè lên lớp bên dưới. Bấm 🔒 để khóa phần tử cố định.
+        </div>
+        <div id="layers-list"></div>
+      </div>
+    </aside>
+
+    <!-- CỘT GIỮA: CANVAS THIẾT KẾ TRỰC QUAN -->
+    <main class="studio-center">
+      <div class="canvas-subbar">
+        <div class="subbar-group">
+          <button type="button" id="btn-toggle-grid" class="sub-toggle is-active" title="Bật/tắt lưới milimet">Lưới</button>
+          <button type="button" id="btn-toggle-snap" class="sub-toggle is-active" title="Bật/tắt đường gióng hút nam châm">Hút căn</button>
+          <button type="button" id="btn-toggle-safe" class="sub-toggle is-active" title="Bật/tắt viền lề an toàn khi in">Lề an toàn</button>
+          <button type="button" id="btn-toggle-vars" class="sub-toggle is-active" title="Bật để xem giá trị biến thật, tắt để xem tên {{biến}}">Xem biến</button>
+        </div>
+        <div class="subbar-group subbar-right-group">
+          <div id="preflight-status" class="preflight-pill is-ok">✓ Chuẩn in</div>
+          <div class="subbar-zoom">
+            <button type="button" id="btn-zoom-out" class="sub-toggle" title="Thu nhỏ">−</button>
+            <span id="zoom-label" class="zoom-label">300%</span>
+            <button type="button" id="btn-zoom-in" class="sub-toggle" title="Phóng to">+</button>
+            <button type="button" id="btn-zoom-fit" class="sub-toggle" title="Vừa khít khung nhìn">Vừa</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="canvas-viewport" id="canvas-viewport">
+        <div class="canvas-desk">
+          <div class="ruler-corner">mm</div>
+          <div class="ruler-top" id="ruler-top"></div>
+          <div class="ruler-left" id="ruler-left"></div>
+
+          <div class="canvas-stage-wrap" id="canvas-stage-wrap">
+            <div class="canvas-label-stage" id="canvas-label-stage"></div>
+            <div class="canvas-guides" id="canvas-guides"></div>
+            <div class="canvas-overlay" id="canvas-overlay"></div>
+            <div class="canvas-marquee" id="canvas-marquee"></div>
+            <div class="canvas-live-badge" id="canvas-live-badge"></div>
+
+            <!-- Thanh công cụ nổi nhanh kiểu Canva -->
+            <div class="canvas-quickbar" id="canvas-quickbar">
+              <button type="button" data-qact="dup" title="Nhân bản (Ctrl+D)">⧉</button>
+              <button type="button" data-qact="up" title="Đưa lên 1 lớp">↑</button>
+              <button type="button" data-qact="down" title="Đưa xuống 1 lớp">↓</button>
+              <button type="button" data-qact="lock" title="Khóa / Mở khóa">🔒</button>
+              <button type="button" data-qact="del" class="is-danger" title="Xóa (Delete)">🗑</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- CỘT PHẢI: BẢNG THUỘC TÍNH THÔNG MINH -->
+    <aside class="studio-right">
+      <div class="inspector-head">
+        <span>Thuộc tính chi tiết</span>
+      </div>
+      <div class="inspector-body" id="inspector-body"></div>
+    </aside>
+
+  </div>
+</div>
+
+<!-- MODAL CẤU HÌNH IN TEM -->
+<div class="modal-backdrop" id="print-modal" role="dialog" aria-modal="true" aria-label="Cấu hình in tem">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2>Cấu hình in tem</h2>
+      <button type="button" id="print-modal-close" class="tb-btn">✕</button>
+    </div>
+    <div class="modal-tabs">
+      <button type="button" class="modal-tab-btn active" data-pmode="a4">🖨 In nhiều tem trên giấy A4</button>
+      <button type="button" class="modal-tab-btn" data-pmode="single">🏷 In tem đơn đúng kích thước mm</button>
+    </div>
+    <div class="modal-body" id="print-modal-body"></div>
+    <div class="modal-foot">
+      <button type="button" class="tb-btn" onclick="document.getElementById('print-modal').classList.remove('open')">Đóng</button>
+      <button type="button" id="btn-execute-print" class="tb-btn is-primary">🖨 Bắt đầu in</button>
+    </div>
+  </div>
+</div>
+
+<!-- VÙNG CHỨA BẢN IN THẬT (ẨN TRÊN MÀN HÌNH, HIỆN KHI @media print) -->
+<div id="print-output-root"></div>
+
+<!-- TOAST THÔNG BÁO -->
+<div id="designer-toast" class="designer-toast" role="status" aria-live="polite"></div>
+
+<!-- TẢI CÁC MODULE OFFLINE 100% -->
+<script src="js/designer/codes.js"></script>
+<script src="js/designer/presets.js"></script>
+<script src="js/designer/state.js"></script>
+<script src="js/designer/canvas.js"></script>
+<script src="js/designer/inspector.js"></script>
+<script src="js/designer/io-print.js"></script>
+<script>
+  (function () {
+    'use strict';
+
+    // Chuyển đổi Sáng/Tối đồng bộ chung localStorage với index.html
+    var themeBtn = document.getElementById('btn-theme-toggle');
+    if (themeBtn) {
+      themeBtn.addEventListener('click', function () {
+        var cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+        var next = cur === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        try { localStorage.setItem('tem.theme', next); } catch (e) {}
+      });
+    }
+
+    // Khởi tạo toàn bộ Studio Thiết Kế Tem
+    window.DesignerCanvas.init();
+    window.DesignerInspector.init();
+    window.DesignerIO.init();
+    window.DesignerState.init();
+
+    // Tự căn lại khung nhìn khi thay đổi kích thước cửa sổ
+    window.addEventListener('resize', function () {
+      window.DesignerCanvas.render();
+    });
+  })();
+</script>
+</body>
+</html>

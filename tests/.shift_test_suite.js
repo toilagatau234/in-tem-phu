@@ -188,10 +188,28 @@ try {
 // ==============================================================================
 console.log('\n--- PHÂN VÙNG 2: INDEPENDENT VERIFICATION OF 6 FIXES ---');
 
+function readCombinedAppHtml() {
+  return [
+    fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf-8'),
+    ...fs.readdirSync(path.join(ROOT_DIR, 'js', 'app', 'views'))
+      .filter(f => f.endsWith('.js'))
+      .map(f => fs.readFileSync(path.join(ROOT_DIR, 'js', 'app', 'views', f), 'utf-8'))
+  ].join('\n');
+}
+
+function readCombinedAppJs() {
+  return [
+    fs.readFileSync(path.join(ROOT_DIR, 'js', 'app.js'), 'utf-8'),
+    ...fs.readdirSync(path.join(ROOT_DIR, 'js', 'app'))
+      .filter(f => f.endsWith('.js'))
+      .map(f => fs.readFileSync(path.join(ROOT_DIR, 'js', 'app', f), 'utf-8'))
+  ].join('\n');
+}
+
 // 2.1 Vấn đề 1: Khử Header & Footer in A4 (Máy Brother/Canon)
 try {
   const labelCss = fs.readFileSync(path.join(ROOT_DIR, 'css', 'label.css'), 'utf-8');
-  const appJs = fs.readFileSync(path.join(ROOT_DIR, 'js', 'app.js'), 'utf-8');
+  const appJs = readCombinedAppJs();
 
   assert.ok(/@page\s*\{[^}]*size:\s*A4\s+portrait[^}]*margin:\s*0mm/s.test(labelCss),
     'label.css: Thiếu @page { size: A4 portrait; margin: 0mm; }');
@@ -266,8 +284,8 @@ try {
 
 // 2.4 Vấn đề 4: Tab in ghép nhiều loại theo đúng danh mục (Hũ / Hộp nhựa / Phiếu kiện)
 try {
-  const indexHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf-8');
-  const appJs = fs.readFileSync(path.join(ROOT_DIR, 'js', 'app.js'), 'utf-8');
+  const indexHtml = readCombinedAppHtml();
+  const appJs = readCombinedAppJs();
 
   assert.ok(indexHtml.includes('id="mixed-group-glass"'), 'index.html: Thiếu id="mixed-group-glass"');
   assert.ok(indexHtml.includes('id="mixed-group-plastic"'), 'index.html: Thiếu id="mixed-group-plastic"');
@@ -290,7 +308,7 @@ try {
 // 2.5 Vấn đề 5: Checkbox phiếu kiện nổi bật (Card dạng lớn 22x22px, trực quan)
 try {
   const appCss = fs.readFileSync(path.join(ROOT_DIR, 'css', 'app.css'), 'utf-8');
-  const indexHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf-8');
+  const indexHtml = readCombinedAppHtml();
 
   assert.ok(appCss.includes('.custom-checkbox-card'), 'app.css: Thiếu style .custom-checkbox-card');
   assert.ok(appCss.includes('.custom-checkbox-box'), 'app.css: Thiếu style .custom-checkbox-box');
@@ -307,7 +325,7 @@ try {
 // 2.6 Vấn đề 6: Địa chỉ gửi hàng dài tự động co giãn chống vỡ layout
 try {
   const labelCss = fs.readFileSync(path.join(ROOT_DIR, 'css', 'label.css'), 'utf-8');
-  const appJs = fs.readFileSync(path.join(ROOT_DIR, 'js', 'app.js'), 'utf-8');
+  const appJs = readCombinedAppJs();
   const serverJs = fs.readFileSync(path.join(ROOT_DIR, 'server.js'), 'utf-8');
 
   assert.ok(/rAddr\.length\s*>\s*30/i.test(appJs) || /receiverAddress\.length\s*>\s*30/i.test(appJs),

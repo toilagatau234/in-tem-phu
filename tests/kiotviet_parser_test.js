@@ -152,15 +152,25 @@ test('Case 7: Tin nhắn Zalo tự do 1 dòng & Input rỗng không crash', () =
   assert.strictEqual(resEmpty.receiverAddress, '');
 });
 
-test('Case 8: Kiểm tra Bookmarklet & script wiring trong index.html và js/app.js', () => {
-  const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf-8');
-  const appJs = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf-8');
+test('Case 8: Kiểm tra Bookmarklet & script wiring trong index.html và js/app/*', () => {
+  const indexHtml = [
+    fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf-8'),
+    ...fs.readdirSync(path.join(__dirname, '..', 'js', 'app', 'views'))
+      .filter(f => f.endsWith('.js'))
+      .map(f => fs.readFileSync(path.join(__dirname, '..', 'js', 'app', 'views', f), 'utf-8'))
+  ].join('\n');
+  const appJs = [
+    fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf-8'),
+    ...fs.readdirSync(path.join(__dirname, '..', 'js', 'app'))
+      .filter(f => f.endsWith('.js'))
+      .map(f => fs.readFileSync(path.join(__dirname, '..', 'js', 'app', f), 'utf-8'))
+  ].join('\n');
   assert.ok(indexHtml.includes('js/kiotviet-parser.js'), 'index.html phải nhúng js/kiotviet-parser.js');
-  assert.ok(indexHtml.includes('id="smart-paste-suggestions"'), 'index.html phải có vùng #smart-paste-suggestions');
-  assert.ok(indexHtml.includes('id="btn-mix-paste-clipboard"'), 'index.html phải có #btn-mix-paste-clipboard trong tab ghép đơn');
+  assert.ok(indexHtml.includes('id="smart-paste-suggestions"'), 'view phải có vùng #smart-paste-suggestions');
+  assert.ok(indexHtml.includes('id="btn-mix-paste-clipboard"'), 'view phải có #btn-mix-paste-clipboard trong tab ghép đơn');
   assert.ok(!indexHtml.includes('location.origin+\'/?cat=shipping-label'), 'Bookmarklet cũ dùng location.origin trên KiotViet phải được gỡ bỏ');
-  assert.ok(appJs.includes('window.location.origin + \'/?cat=shipping-label#kiotraw=\''), 'js/app.js phải gắn động origin máy chủ in vào Bookmarklet');
-  assert.ok(appJs.includes('#kiotraw='), 'js/app.js loadState phải đọc hash #kiotraw=');
+  assert.ok(appJs.includes('window.location.origin + \'/?cat=shipping-label#kiotraw=\''), 'js/app/kiotviet-ui.js phải gắn động origin máy chủ in vào Bookmarklet');
+  assert.ok(appJs.includes('#kiotraw='), 'js/app/state.js loadState phải đọc hash #kiotraw=');
 });
 
 console.log(`\nTotal passed: ${passed}`);

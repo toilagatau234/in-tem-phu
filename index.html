@@ -37,19 +37,17 @@
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-design" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
 </svg>
 
-<!-- ==========================================================================
-     1. HEADER TRÊN CÙNG: LƯỚI CHỌN LOẠI TEM NẰM TRUNG TÂM
-     ========================================================================== -->
+<!-- 1. HEADER TRÊN CÙNG -->
 <header class="app-header app-chrome">
-  <!-- Thương hiệu bên trái -->
   <div class="header-brand">
     <span>KHO ĐẠI TÀI LỢI</span>
     <span class="brand-badge">In Tem Phụ</span>
   </div>
 
-  <!-- Lưới chọn loại tem nằm trung tâm trên cùng -->
   <div class="category-grid-wrap">
     <nav class="category-grid" aria-label="Chọn loại tem hàng hóa">
       <button class="cat-card active" type="button" id="cat-glass-jar" data-cat="glass-jar" aria-current="page">
@@ -67,9 +65,10 @@
     </nav>
   </div>
 
-  <!-- Nút tiện ích bên phải & Thẻ đồng bộ kết nối điện thoại gọn gàng -->
   <div class="header-actions">
     <div id="header-sync-container"></div>
+    <a class="icon-btn designer-entry-link" href="admin.html" title="Quản trị Database (Quản lý)" aria-label="Quản trị Database (Quản lý)"><svg class="icon"><use href="#i-db"/></svg></a>
+    <a class="icon-btn designer-entry-link" href="designer.html" title="Thiết kế mẫu tem (Quản lý)" aria-label="Thiết kế mẫu tem (Quản lý)"><svg class="icon"><use href="#i-design"/></svg></a>
     <button class="icon-btn theme-toggle" type="button" data-theme-toggle title="Đổi giao diện Sáng / Tối">
       <svg class="icon sun"><use href="#i-sun"/></svg>
       <svg class="icon moon"><use href="#i-moon"/></svg>
@@ -77,21 +76,14 @@
   </div>
 </header>
 
-<!-- ==========================================================================
-     2. BỐ CỤC LÀM VIỆC CHÍNH (2 CỘT)
-     ========================================================================== -->
+<!-- 2. BỐ CỤC LÀM VIỆC CHÍNH (2 CỘT) -->
 <div class="workspace-container">
-
-  <!-- CỘT TRÁI: ĐIỀN THÔNG SỐ SÁT LỀ TRÁI -->
   <aside class="left-controls-panel app-chrome">
-
-    <!-- Bộ chuyển tab chế độ in -->
     <div class="mode-tabs">
       <button type="button" class="mode-tab-btn active" id="tab-single">In Đồng Loạt 1 Loại</button>
       <button type="button" class="mode-tab-btn" id="tab-mixed">In Ghép Nhiều Loại</button>
     </div>
 
-    <!-- Bộ chọn máy in xuất tem (Xprinter XP-365B & Canon LBP6030) -->
     <div class="printer-selection-section">
       <div class="printer-cards-grid">
         <button type="button" class="printer-card active" id="btn-printer-xprinter" data-printer="xprinter" title="Khuyên dùng cho kho: Máy in mã vạch / tem cuộn nhiệt bóc dán ngay">
@@ -100,7 +92,6 @@
             <span class="printer-name" id="label-printer-roll-name">Xprinter XP-365B</span>
             <span class="printer-badge-rec" id="badge-printer-roll">Khuyên dùng</span>
           </div>
-          <!-- <div class="printer-card-desc">Tem cuộn <b>58×40mm</b> (Bóc dán ngay)</div> -->
         </button>
 
         <button type="button" class="printer-card" id="btn-printer-canon" data-printer="canon" title="Máy in văn phòng in giấy A4 (Canon, Brother...)">
@@ -108,10 +99,8 @@
             <span class="printer-icon">🖨️</span>
             <span class="printer-name" id="label-printer-a4-name">Máy in A4 (Canon / Brother)</span>
           </div>
-          <!-- <div class="printer-card-desc">Khổ giấy <b>A4</b> (Nhiều tem/tờ cắt kéo)</div> -->
         </button>
       </div>
-      <!-- Tạm thời: Điều phối song song 2 máy in tem cuộn 58x40mm -->
       <div class="roll-parallel-bar" id="roll-parallel-bar" style="display: none;">
         <div class="roll-parallel-status" id="roll-parallel-status"></div>
         <div class="roll-parallel-modes" id="roll-parallel-modes" role="group" aria-label="Chế độ chia việc tem cuộn"></div>
@@ -123,416 +112,12 @@
       <span class="panel-summary-badge" id="badge-summary">10 tem • 1 tờ A4</span>
     </div>
 
-    <!-- FORM CHẾ ĐỘ 1: IN ĐỒNG LOẠT 1 LOẠI -->
-    <div id="section-single-mode" class="form-body">
-      <!-- 1. Số lượng tem cần in (Dành cho Hũ Thủy Tinh & Hộp Nhựa) -->
-      <div class="field" id="field-general-count">
-        <label class="field-label" for="count">1. Số lượng tem cần in</label>
-        <div class="stepper">
-          <button class="stepper-btn" type="button" data-step="-1" title="Giảm 1 tem">
-            <svg class="icon"><use href="#i-minus"/></svg>
-          </button>
-          <div class="input-wrap" id="count-wrap">
-            <input id="count" type="text" inputmode="numeric" pattern="[0-9]*" value="10">
-            <span class="suffix">tem</span>
-          </div>
-          <button class="stepper-btn" type="button" data-step="1" title="Tăng 1 tem">
-            <svg class="icon"><use href="#i-plus"/></svg>
-          </button>
-          <!-- Nút nhảy +5 theo yêu cầu người dùng -->
-          <button class="stepper-btn btn-plus-step" type="button" data-step="5" title="Tăng 5 tem">
-            +5
-          </button>
-        </div>
-        <div class="chips" id="count-chips"></div>
-        <p class="hint" id="count-hint"></p>
-      </div>
-
-      <!-- NHÓM THÔNG SỐ CHO HŨ THỦY TINH -->
-      <div id="group-glass-jar">
-        <!-- 2. Dung tích -->
-        <div class="field">
-          <label class="field-label" for="capacity">2. Dung tích phiếu</label>
-          <div class="input-wrap">
-            <input id="capacity" type="text" inputmode="numeric" pattern="[0-9]*" value="500" placeholder="Ví dụ: 500, 75...">
-            <span class="suffix">ml</span>
-          </div>
-          <div class="chips" id="capacity-chips"></div>
-        </div>
-
-        <!-- 3. Quy cách đóng gói (Chỉ gõ số) -->
-        <div class="field">
-          <label class="field-label" for="packing">3. Quy cách đóng gói (Chỉ gõ số)</label>
-          <div class="input-wrap">
-            <input id="packing" type="text" inputmode="numeric" pattern="[0-9]*" value="162" placeholder="Ví dụ: 162">
-            <span class="suffix">hũ/thùng</span>
-          </div>
-          <p class="hint" id="packing-hint">Trên tem sẽ ghi: <b>Quy cách đóng gói: 162 hũ/thùng</b></p>
-        </div>
-      </div>
-
-      <!-- NHÓM THÔNG SỐ CHO HỘP NHỰA GPPS -->
-      <div id="group-plastic-box" style="display: none;">
-        <!-- 2. Chọn nhanh mã & kích thước mẫu -->
-        <div class="field">
-          <label class="field-label">2. Chọn nhanh Mã hộp & Kích thước tương ứng</label>
-          <div class="chips" id="plastic-model-chips"></div>
-        </div>
-
-        <!-- Nhập mã & kích thước thủ công nếu chưa có trong danh sách -->
-        <div class="field">
-          <div style="display: grid; grid-template-columns: 1fr 1.3fr; gap: var(--space-2);">
-            <div>
-              <label class="field-label" for="plastic-code">Mã sản phẩm</label>
-              <div class="input-wrap">
-                <input id="plastic-code" type="text" value="T.1688" placeholder="T.1688">
-              </div>
-            </div>
-            <div>
-              <label class="field-label" for="plastic-size">Kích thước hộp</label>
-              <div class="input-wrap">
-                <span class="prefix" id="plastic-size-prefix">Ø</span>
-                <input id="plastic-size" type="text" value="200 × 73 mm" placeholder="200 × 73 mm">
-              </div>
-            </div>
-          </div>
-          <p class="hint">Nhân viên có thể tự gõ mã & kích thước mới nếu chưa có trong danh sách trên.</p>
-        </div>
-
-        <!-- 3. Quy cách đóng gói hộp nhựa -->
-        <div class="field">
-          <label class="field-label">3. Quy cách đóng gói</label>
-          <div class="segmented-toggle" id="plastic-unit-toggle" style="margin-bottom: var(--space-2);">
-            <button type="button" class="seg-btn active" data-unit="hộp/cây">hộp/cây</button>
-            <button type="button" class="seg-btn" data-unit="cây/kiện">cây/kiện</button>
-          </div>
-          
-          <!-- Hàng 1: Số hộp / cây -->
-          <div id="wrap-plastic-box-per-pack">
-            <label class="field-sublabel" id="plastic-box-label" style="font-size: 0.82rem; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; display: block;">Số lượng hộp trong 1 cây:</label>
-            <div class="chips" id="plastic-packing-chips" style="margin-bottom: var(--space-2);"></div>
-            <div class="input-wrap">
-              <input id="plastic-packing" type="text" inputmode="numeric" pattern="[0-9]*" value="28" placeholder="Số hộp mỗi cây">
-              <span class="suffix" id="plastic-unit-suffix">hộp/cây</span>
-            </div>
-          </div>
-
-          <!-- Hàng 2: Số cây / kiện (bó cây thành kiện) -->
-          <div id="wrap-plastic-bundle" style="margin-top: var(--space-2); display: none;">
-            <label class="field-sublabel" style="font-size: 0.82rem; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; display: block;">Số cây bó thành 1 kiện:</label>
-            <div class="chips" id="plastic-bundle-chips" style="margin-bottom: var(--space-2);"></div>
-            <div class="input-wrap">
-              <input id="plastic-bundle" type="text" inputmode="numeric" pattern="[0-9]*" value="3" placeholder="Số cây mỗi kiện">
-              <span class="suffix">cây/kiện</span>
-            </div>
-          </div>
-
-          <p class="hint" id="plastic-packing-hint" style="margin-top: var(--space-2);">Trên tem sẽ ghi: <b>Quy cách: 28 hộp/cây</b></p>
-        </div>
-      </div>
-
-      <!-- NHÓM THÔNG SỐ CHO PHIẾU KIỆN CHÀNH XE -->
-      <div id="group-shipping-label" style="display: none;">
-        <!-- Hộp Nhập Nhanh Thông Minh KiotViet -->
-        <div class="smart-paste-box">
-          <div class="smart-paste-head">
-            <span class="smart-paste-title">⚡ Nhập nhanh từ KiotViet:</span>
-            <button type="button" class="btn-paste-clipboard" id="btn-paste-clipboard" title="Tự động đọc nội dung vừa copy trên KiotViet và điền vào form">
-              📋 Dán từ Clipboard (1-Chạm)
-            </button>
-          </div>
-          <div class="input-wrap">
-            <textarea id="smart-paste-input" rows="2" placeholder="Dán (Ctrl+V) text đơn hàng copy từ KiotViet vào đây để tự động điền..."></textarea>
-          </div>
-          <div id="smart-paste-suggestions" class="smart-paste-suggestions" style="display: none;"></div>
-          <div class="smart-paste-hints">
-            <span>💡 Copy cả cụm HĐ, tên, SĐT, địa chỉ rồi paste vào đây!</span>
-            <button type="button" class="btn-link-help" id="btn-kiot-guide">🔗 Cách lấy đơn 1-Click</button>
-          </div>
-        </div>
-
-        <!-- 1. Thông tin Đơn hàng & Số lượng kiện -->
-        <div class="field">
-          <div style="display: grid; grid-template-columns: 1.1fr 1fr; gap: var(--space-2);">
-            <div>
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                <label class="field-label" for="shipping-order-code" style="margin: 0;">1. Mã hóa đơn (HĐ)</label>
-                <button type="button" class="btn-text-sm" id="btn-fetch-kiot-order" title="Kéo đơn trực tiếp từ KiotViet API bằng mã HĐ">⚡ Kéo đơn Kiot</button>
-              </div>
-              <div class="input-wrap">
-                <input id="shipping-order-code" type="text" value="33922" placeholder="Ví dụ: 33922">
-              </div>
-            </div>
-            <div>
-              <label class="field-label" for="shipping-parcel-count">Số lượng kiện</label>
-              <div class="input-wrap" id="shipping-parcel-count-wrap">
-                <input id="shipping-parcel-count" type="text" inputmode="numeric" pattern="[0-9]*" value="3">
-                <span class="suffix">kiện</span>
-              </div>
-            </div>
-          </div>
-          <div id="kiot-products-box" class="kiot-products-box" style="display: none;"></div>
-          <div class="stepper" style="margin-top: var(--space-2);">
-            <button class="stepper-btn" type="button" id="btn-shipping-minus" title="Giảm 1 kiện">
-              <svg class="icon"><use href="#i-minus"/></svg>
-            </button>
-            <div class="chips" id="shipping-count-chips" style="flex: 1; margin: 0; justify-content: center;"></div>
-            <button class="stepper-btn" type="button" id="btn-shipping-plus" title="Tăng 1 kiện">
-              <svg class="icon"><use href="#i-plus"/></svg>
-            </button>
-            <button class="stepper-btn btn-plus-step" type="button" id="btn-shipping-plus5" title="+5 kiện">
-              +5
-            </button>
-          </div>
-          <div class="custom-checkbox-group">
-            <label class="custom-checkbox-card" for="shipping-numbering-toggle">
-              <input type="checkbox" id="shipping-numbering-toggle" checked>
-              <span class="custom-checkbox-box">
-                <svg class="check-icon" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
-              </span>
-              <div class="checkbox-text-group">
-                <span class="checkbox-title">Đánh số kiện theo bộ (Kiện 1/3, 2/3...)</span>
-                <span class="checkbox-desc">Tự động in số thứ tự từng kiện</span>
-              </div>
-            </label>
-            <label class="custom-checkbox-card" for="shipping-storage-toggle" title="Tự động in thêm 1 phiếu đầu tiên ghi tổng kiện để kẹp vào HĐ lưu kho (hiển thị trực tiếp trên bản xem trước)">
-              <input type="checkbox" id="shipping-storage-toggle" checked>
-              <span class="custom-checkbox-box">
-                <svg class="check-icon" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
-              </span>
-              <div class="checkbox-text-group">
-                <span class="checkbox-title">In thêm 1 phiếu kẹp HĐ lưu kho</span>
-                <span class="checkbox-desc">Phiếu đầu tiên ghi tổng kiện</span>
-              </div>
-            </label>
-          </div>
-        </div>
-
-        <!-- 2. Thông tin Người Nhận -->
-        <div class="field">
-          <label class="field-label">2. Thông tin Người Nhận (Khách hàng)</label>
-          <div style="display: grid; grid-template-columns: 1.2fr 1fr; gap: var(--space-2); margin-bottom: var(--space-2);">
-            <div>
-              <div class="input-wrap">
-                <input id="shipping-receiver-name" type="text" value="Chị Uyên Vy - Thủ Dầu Một" placeholder="Tên khách hàng">
-              </div>
-            </div>
-            <div>
-              <div class="input-wrap">
-                <input id="shipping-receiver-phone" type="tel" value="0933151486" placeholder="SĐT nhận hàng">
-              </div>
-            </div>
-          </div>
-          <div class="input-wrap">
-            <input id="shipping-receiver-address" type="text" value="Phường Thủ Dầu Một" placeholder="Gửi về (Chành xe / Điểm nhận / Địa chỉ)">
-          </div>
-        </div>
-
-        <!-- 3. Thông tin Người Gửi (2 nút cố định: DTL / Không người gửi) -->
-        <div class="field">
-          <label class="field-label">3. Thông tin Người Gửi</label>
-          <div class="segmented-toggle" id="sender-preset-toggle" style="margin-bottom: var(--space-2);">
-            <button type="button" class="seg-btn active" id="btn-sender-dtl" data-sender-mode="dtl">
-              🏢 DTL (0858 105 272)
-            </button>
-            <button type="button" class="seg-btn" id="btn-sender-none" data-sender-mode="none">
-              🚫 Không để người gửi
-            </button>
-          </div>
-          <div id="wrap-sender-inputs" style="display: grid; grid-template-columns: 1.1fr 1fr; gap: var(--space-2);">
-            <div class="input-wrap">
-              <input id="shipping-sender-name" type="text" value="DTL" placeholder="Tên người gửi">
-            </div>
-            <div class="input-wrap">
-              <input id="shipping-sender-phone" type="tel" value="0858105272" placeholder="SĐT người gửi">
-            </div>
-          </div>
-          <p class="hint" id="shipping-sender-hint">Người gửi: <b>DTL - 0858 105 272</b></p>
-        </div>
-      </div>
-    </div>
-
-    <!-- FORM CHẾ ĐỘ 2: IN GHÉP NHIỀU LOẠI TRÊN 1 TỜ A4 -->
-    <div id="section-mixed-mode" class="form-body" style="display: none;">
-      <!-- Khối Ghép 1: Hũ Thuỷ Tinh -->
-      <div class="mixed-builder-card" id="mixed-group-glass">
-        <span class="mixed-builder-title">+ Thêm loại hũ vào tờ in:</span>
-        <div class="mixed-row-inputs">
-          <div class="field">
-            <label class="field-label" for="mix-capacity">Dung tích</label>
-            <div class="input-wrap">
-              <input id="mix-capacity" type="text" inputmode="numeric" value="75" placeholder="75">
-              <span class="suffix">ml</span>
-            </div>
-          </div>
-          <div class="field">
-            <label class="field-label" for="mix-packing">Quy cách</label>
-            <div class="input-wrap">
-              <input id="mix-packing" type="text" inputmode="numeric" value="162" placeholder="162">
-              <span class="suffix">hũ/thùng</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="field">
-          <div class="chips" id="mix-capacity-chips"></div>
-        </div>
-
-        <div class="field">
-          <label class="field-label" for="mix-count">Số lượng tem loại này</label>
-          <div class="stepper">
-            <button class="stepper-btn" type="button" id="btn-mix-minus" title="Giảm">
-              <svg class="icon"><use href="#i-minus"/></svg>
-            </button>
-            <div class="input-wrap">
-              <input id="mix-count" type="text" inputmode="numeric" value="1">
-              <span class="suffix">tem</span>
-            </div>
-            <button class="stepper-btn" type="button" id="btn-mix-plus" title="Tăng">
-              <svg class="icon"><use href="#i-plus"/></svg>
-            </button>
-            <button class="stepper-btn btn-plus-step" type="button" id="btn-mix-plus5" title="+5 tem">
-              +5
-            </button>
-          </div>
-        </div>
-
-        <button type="button" class="btn-add-mixed" id="btn-add-to-sheet">
-          <svg class="icon"><use href="#i-plus"/></svg>
-          <span>Thêm Hũ Vào Danh Sách In</span>
-        </button>
-      </div>
-
-      <!-- Khối Ghép 2: Hộp Nhựa GPPS -->
-      <div class="mixed-builder-card" id="mixed-group-plastic" style="display: none;">
-        <span class="mixed-builder-title">+ Thêm mã hộp nhựa vào tờ in:</span>
-        <div class="mixed-row-inputs">
-          <div class="field">
-            <label class="field-label" for="mix-plastic-code">Mã sản phẩm</label>
-            <div class="input-wrap">
-              <input id="mix-plastic-code" type="text" value="T.1688" placeholder="T.1688">
-            </div>
-          </div>
-          <div class="field">
-            <label class="field-label" for="mix-plastic-size">Kích thước</label>
-            <div class="input-wrap">
-              <input id="mix-plastic-size" type="text" value="200 × 73 mm" placeholder="200 × 73 mm">
-            </div>
-          </div>
-        </div>
-
-        <div class="field">
-          <div class="chips" id="mix-plastic-model-chips"></div>
-        </div>
-
-        <div class="field">
-          <label class="field-label" for="mix-plastic-packing">Quy cách đóng gói</label>
-          <div class="input-wrap">
-            <input id="mix-plastic-packing" type="text" inputmode="numeric" value="28" placeholder="28">
-            <span class="suffix">hộp/cây</span>
-          </div>
-        </div>
-
-        <div class="field">
-          <label class="field-label" for="mix-plastic-count">Số lượng tem loại này</label>
-          <div class="stepper">
-            <button class="stepper-btn" type="button" id="btn-mix-plastic-minus" title="Giảm">
-              <svg class="icon"><use href="#i-minus"/></svg>
-            </button>
-            <div class="input-wrap">
-              <input id="mix-plastic-count" type="text" inputmode="numeric" value="1">
-              <span class="suffix">tem</span>
-            </div>
-            <button class="stepper-btn" type="button" id="btn-mix-plastic-plus" title="Tăng">
-              <svg class="icon"><use href="#i-plus"/></svg>
-            </button>
-            <button class="stepper-btn btn-plus-step" type="button" id="btn-mix-plastic-plus5" title="+5 tem">
-              +5
-            </button>
-          </div>
-        </div>
-
-        <button type="button" class="btn-add-mixed" id="btn-add-plastic-to-sheet">
-          <svg class="icon"><use href="#i-plus"/></svg>
-          <span>Thêm Hộp Nhựa Vào Danh Sách</span>
-        </button>
-      </div>
-
-      <!-- Khối Ghép 3: Phiếu Kiện Chành Xe -->
-      <div class="mixed-builder-card" id="mixed-group-shipping" style="display: none;">
-        <span class="mixed-builder-title">+ Thêm đơn kiện vào tờ ghép:</span>
-        <div class="smart-paste-box" style="margin-bottom: var(--space-2); padding: 10px;">
-          <div class="smart-paste-head">
-            <span class="smart-paste-title">⚡ Nhập nhanh KiotViet:</span>
-            <button type="button" class="btn-paste-clipboard" id="btn-mix-paste-clipboard" title="Đọc đơn KiotViet từ Clipboard điền vào dòng thêm">
-              📋 Dán Clipboard
-            </button>
-          </div>
-          <div class="input-wrap">
-            <textarea id="mix-smart-paste-input" rows="1" placeholder="Hoặc dán (Ctrl+V) text KiotViet vào đây..."></textarea>
-          </div>
-        </div>
-        <div class="mixed-row-inputs">
-          <div class="field">
-            <label class="field-label" for="mix-ship-hd">Mã hóa đơn (HĐ)</label>
-            <div class="input-wrap">
-              <input id="mix-ship-hd" type="text" value="33922" placeholder="33922">
-            </div>
-          </div>
-          <div class="field">
-            <label class="field-label" for="mix-ship-count">Số kiện đơn này</label>
-            <div class="input-wrap">
-              <input id="mix-ship-count" type="text" inputmode="numeric" value="2" placeholder="2">
-              <span class="suffix">kiện</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="mixed-row-inputs">
-          <div class="field">
-            <label class="field-label" for="mix-ship-rec">Tên người nhận</label>
-            <div class="input-wrap">
-              <input id="mix-ship-rec" type="text" value="Chị Uyên Vy" placeholder="Tên khách hàng">
-            </div>
-          </div>
-          <div class="field">
-            <label class="field-label" for="mix-ship-phone">Số điện thoại</label>
-            <div class="input-wrap">
-              <input id="mix-ship-phone" type="tel" value="0933151486" placeholder="SĐT">
-            </div>
-          </div>
-        </div>
-
-        <div class="field">
-          <label class="field-label" for="mix-ship-dest">Gửi về (Chành xe / Địa chỉ)</label>
-          <div class="input-wrap">
-            <input id="mix-ship-dest" type="text" value="Thủ Dầu Một" placeholder="Khu vực / Địa chỉ">
-          </div>
-        </div>
-
-        <button type="button" class="btn-add-mixed" id="btn-add-ship-to-sheet">
-          <svg class="icon"><use href="#i-plus"/></svg>
-          <span>Thêm Đơn Kiện Vào Danh Sách</span>
-        </button>
-      </div>
-
-      <!-- Danh sách các loại tem đã thêm -->
-      <div class="field">
-        <div class="mixed-list-header">
-          <span class="field-label">Danh sách tem ghép trên tờ:</span>
-          <button type="button" id="btn-clear-mixed" class="btn-text-danger">
-            Xóa danh sách
-          </button>
-        </div>
-        <div class="mixed-items-list" id="mixed-items-container">
-          <!-- Các dòng tem ghép sẽ render vào đây -->
-        </div>
-      </div>
-    </div>
+    <!-- Vùng mount form từng loại hàng (được nạp từ js/app/views/*) -->
+    <div id="section-single-mode" class="form-body"></div>
+    <div id="section-mixed-mode" class="form-body" style="display: none;"></div>
 
     <!-- CÁC TRƯỜNG DÙNG CHUNG -->
     <div class="form-body">
-      <!-- 4. Số tự công bố (Dành cho Hũ Thủy Tinh) -->
       <div class="field" id="field-cb-number">
         <label class="field-label" for="cb-number">Số tự công bố</label>
         <div class="input-wrap">
@@ -540,14 +125,12 @@
         </div>
       </div>
 
-      <!-- 5. Tùy chọn in nâng cao: 6, 8, 10, 12, 14 tem/trang -->
       <details class="more-details">
         <summary>
           <span>Tùy chọn in tem nâng cao</span>
           <svg class="icon chev"><use href="#i-chev"/></svg>
         </summary>
         <div class="more-body">
-          <!-- Bố cục phiếu kiện trên tờ A4 (chuyển vào nâng cao) -->
           <div class="field" id="field-shipping-density" style="display: none;">
             <span class="field-label">Bố cục trên tờ A4</span>
             <div class="chips" id="shipping-density-chips"></div>
@@ -572,7 +155,6 @@
       </details>
     </div>
 
-    <!-- Nút in tem chính & Nút dừng hủy khẩn cấp -->
     <div class="actions-wrap">
       <button class="btn-print-main" type="button" id="print-btn">
         <svg class="icon" style="width: 1.25rem; height: 1.25rem;"><use href="#i-print"/></svg>
@@ -582,10 +164,8 @@
         <span>🛑 DỪNG &amp; HỦY LỆNH IN</span>
       </button>
     </div>
-
   </aside>
 
-  <!-- CỘT PHẢI: VÙNG HIỂN THỊ BẢN IN XEM TRƯỚC TỜ A4 -->
   <main class="right-preview-panel">
     <div class="preview-toolbar app-chrome">
       <div class="preview-title">
@@ -601,51 +181,35 @@
       </div>
     </div>
 
-    <!-- Khu vực dựng các trang A4 phân tách rõ ràng -->
     <div class="preview-stage" id="stage"></div>
   </main>
-
 </div>
 
-<!-- Modal Hướng Dẫn Tự Động Lấy Đơn Từ KiotViet -->
-<div id="modal-kiot-guide" class="modal-overlay no-print" style="display: none;">
-  <div class="modal-card">
-    <div class="modal-header">
-      <span class="modal-title">⚡ Các Cách Lấy Đơn Từ KiotViet Tự Động</span>
-      <button type="button" class="btn-modal-close" id="btn-close-kiot-modal">&times;</button>
-    </div>
-    <div class="modal-body">
-      <div class="guide-step-card">
-        <div class="guide-step-title">Cách 1: Nút "Dán từ Clipboard (1-Chạm)" (Tiện nhất)</div>
-        <p>1. Trên màn hình KiotViet (Hóa đơn hoặc Đơn hàng), bôi đen/copy toàn bộ nội dung đơn (Ctrl + C).</p>
-        <p>2. Mở web In Tem Phụ, bấm nút <b>"📋 Dán từ Clipboard"</b> hoặc Ctrl + V vào ô dán nhanh.</p>
-        <p>👉 Phần mềm tự động bóc tách: <b>Mã HĐ, Họ tên, SĐT, Địa chỉ, Số kiện</b> và điền vào form trong 0.1 giây!</p>
-      </div>
+<!-- Vùng mount Modal (được nạp từ js/app/views/modals-view.js) -->
+<div id="modals-root"></div>
 
-      <div class="guide-step-card">
-        <div class="guide-step-title">Cách 2: Tiện ích 1-Click từ KiotViet (Không cần Copy)</div>
-        <p>Kéo nút bên dưới thả lên <b>Thanh Dấu Trang (Bookmarks bar)</b> của Chrome / Cốc Cốc / Edge:</p>
-        <div style="text-align: center; margin: 8px 0;">
-          <a class="bookmarklet-btn" id="kiot-bookmarklet-link" href="javascript:void(0)" title="Kéo nút này thả lên thanh Dấu trang trình duyệt">
-            🏷️ In Phiếu Kiện
-          </a>
-        </div>
-        <p style="font-size: 12px; color: var(--text-muted);">Mỗi khi bạn mở đơn hàng trên KiotViet, chỉ cần bấm vào dấu trang <b>🏷️ In Phiếu Kiện</b>, đơn hàng sẽ tự động mở trang web in tem đã điền sẵn 100%!</p>
-      </div>
-
-      <div class="guide-step-card">
-        <div class="guide-step-title">Cách 3: KiotViet Open API (Kết nối trực tiếp & Tự động)</div>
-        <p>Gõ mã HĐ vào ô và bấm nút <b>⚡ Kéo đơn Kiot</b>: hệ thống sẽ tự động điền Tên, SĐT, Địa chỉ khách và hiển thị danh sách hàng hóa để in tem phụ.</p>
-        <div style="background: var(--surface); padding: 8px 12px; border-radius: var(--radius-sm); border: 1px dashed var(--border-strong); font-size: 11px; margin-top: 6px;">
-          <b>🔒 Bảo mật Blackbox:</b> Copy file <code>kiotviet.env.example</code> thành <code>kiotviet.env</code> và tự điền 3 mã (Retailer, Client ID, Client Secret). File này được bảo vệ tuyệt đối trên máy tính nội bộ của bạn.
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-
+<!-- Nạp dữ liệu & module ứng dụng (chạy 100% offline, tương thích cả file://) -->
 <script src="js/data.js"></script>
 <script src="js/kiotviet-parser.js"></script>
+<script src="js/app/views/glass-jar-view.js"></script>
+<script src="js/app/views/plastic-box-view.js"></script>
+<script src="js/app/views/shipping-label-view.js"></script>
+<script src="js/app/views/modals-view.js"></script>
+<script src="js/app/views/mount.js"></script>
+<script src="js/app/storage-repo.js"></script>
+<script src="js/app/state.js"></script>
+<script src="js/app/renderers.js"></script>
+<script src="js/app/preview.js"></script>
+<script src="js/app/printers.js"></script>
+<script src="js/app/mixed.js"></script>
+<script src="js/app/kiotviet-ui.js"></script>
+<script src="js/app/lan-sync.js"></script>
 <script src="js/app.js"></script>
+<script src="js/designer/codes.js"></script>
+<script src="js/designer/presets.js"></script>
+<script src="js/designer/state.js"></script>
+<script src="js/designer/canvas.js"></script>
+<script src="js/designer/io-print.js"></script>
+<script src="js/custom-templates.js"></script>
 </body>
 </html>

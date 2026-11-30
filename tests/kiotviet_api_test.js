@@ -76,14 +76,19 @@ test('Check 3: server.js analyzeInvoiceProducts classifies items accurately', ()
   assert.strictEqual(analyzed[2].quantity, 10);
 });
 
-test('Check 4: UI integration wiring in index.html & js/app.js', () => {
-  const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  const appJs = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8');
+test('Check 4: UI integration wiring in index.html views & js/app/kiotviet-ui.js', () => {
+  const indexHtml = [
+    fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8'),
+    ...fs.readdirSync(path.join(__dirname, '..', 'js', 'app', 'views'))
+      .filter(f => f.endsWith('.js'))
+      .map(f => fs.readFileSync(path.join(__dirname, '..', 'js', 'app', 'views', f), 'utf8'))
+  ].join('\n');
+  const kiotUiJs = fs.readFileSync(path.join(__dirname, '..', 'js', 'app', 'kiotviet-ui.js'), 'utf8');
 
-  assert.ok(indexHtml.includes('id="btn-fetch-kiot-order"'), 'index.html must have #btn-fetch-kiot-order');
-  assert.ok(indexHtml.includes('id="kiot-products-box"'), 'index.html must have #kiot-products-box');
-  assert.ok(appJs.includes('/api/kiotviet/invoice'), 'js/app.js must call /api/kiotviet/invoice');
-  assert.ok(appJs.includes('renderKiotProductsBox'), 'js/app.js must have renderKiotProductsBox');
+  assert.ok(indexHtml.includes('id="btn-fetch-kiot-order"'), 'index.html views must have #btn-fetch-kiot-order');
+  assert.ok(indexHtml.includes('id="kiot-products-box"'), 'index.html views must have #kiot-products-box');
+  assert.ok(kiotUiJs.includes('/api/kiotviet/invoice'), 'js/app/kiotviet-ui.js must call /api/kiotviet/invoice');
+  assert.ok(kiotUiJs.includes('renderKiotProductsBox'), 'js/app/kiotviet-ui.js must have renderKiotProductsBox');
 });
 
 (async () => {

@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quản Trị Database — Kho Đại Tài Lợi</title>
+  <meta name="color-scheme" content="light dark">
+  <script>
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem('tem.theme'); } catch (e) {}
+      if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body class="admin-shell">
+
+<header class="admin-header">
+  <div class="admin-header-left">
+    <a href="index.html" class="admin-back-btn">← Trang In</a>
+    <div class="admin-title">
+      <span>🗄️ Quản Trị Database Kho</span>
+    </div>
+  </div>
+
+  <div class="admin-tabs" role="tablist">
+    <button type="button" class="admin-tab-btn active" data-tab="slips">Phiếu kiện</button>
+    <button type="button" class="admin-tab-btn" data-tab="templates">Mẫu tem</button>
+    <button type="button" class="admin-tab-btn" data-tab="logs">Log in &amp; Xuất dữ liệu</button>
+  </div>
+
+  <div class="admin-header-right">
+    <button type="button" id="btn-logout" class="admin-btn is-sm" style="display: none;">🔒 Khóa lại</button>
+    <button type="button" id="btn-admin-theme" class="admin-btn is-sm" title="Đổi giao diện Sáng / Tối">◐ Giao diện</button>
+  </div>
+</header>
+
+<main class="admin-main">
+  <!-- MÀN HÌNH KHÓA PIN -->
+  <section id="auth-gate" class="auth-gate" style="display: none;">
+    <h1 style="display: flex; justify-content: center;">🔐 Mở khóa Quản trị Database</h1>
+    <div id="auth-default-note" class="auth-default-note" style="display: none;">
+      💡 Mã PIN mặc định lần đầu là <b>1234</b>. Hãy đổi sang PIN riêng ở tab <b>Log in &amp; Xuất dữ liệu</b> sau khi đăng nhập.
+    </div>
+    <form id="auth-form">
+      <label class="field-lbl" for="auth-pin-input">Mã PIN / Mật khẩu quản trị</label>
+      <input type="password" id="auth-pin-input" class="admin-input" placeholder="Nhập mã PIN..." autocomplete="current-password" required>
+      <div id="auth-error" class="auth-error"></div>
+      <button type="submit" class="admin-btn is-primary" style="width: 100%; margin-top: 8px;">Mở khóa vào trang Quản trị</button>
+    </form>
+  </section>
+
+  <!-- KHÔNG GIAN QUẢN TRỊ SAU KHI MỞ KHÓA -->
+  <div id="admin-workspace" style="display: none;">
+
+    <!-- TAB 1: PHIẾU KIỆN CHÀNH XE -->
+    <section id="pane-slips">
+      <div class="toolbar-card">
+        <div class="toolbar-search">
+          <input type="text" id="slip-search" class="admin-input" placeholder="Tìm mã HĐ, tên khách, SĐT, điểm gửi về, ghi chú...">
+        </div>
+        <select id="slip-flag-filter" class="admin-select" style="width: auto;">
+          <option value="all">Tất cả cờ</option>
+          <option value="none">⚪ Bình thường</option>
+          <option value="attention">🟡 Cần chú ý</option>
+          <option value="review">🔵 Xem xét lại</option>
+          <option value="urgent">🔴 Gấp / Quan trọng</option>
+          <option value="resolved">🟢 Đã xử lý</option>
+        </select>
+        <button type="button" id="slip-trash-toggle" class="admin-btn">🗑 Thùng rác</button>
+        <button type="button" id="btn-add-slip" class="admin-btn is-primary">+ Thêm phiếu kiện</button>
+      </div>
+
+      <div id="slips-bulk-bar" class="bulk-bar" style="display: none;">
+        <span class="bulk-count" id="slips-bulk-count">Đã chọn 0 phiếu</span>
+        <div class="bulk-group">
+          <select id="slips-bulk-flag-select" class="admin-select" style="width: auto; min-height: 34px;">
+            <option value="attention">🟡 Cần chú ý</option>
+            <option value="review">🔵 Xem xét lại</option>
+            <option value="urgent">🔴 Gấp / Quan trọng</option>
+            <option value="resolved">🟢 Đã xử lý</option>
+            <option value="none">⚪ Gỡ cờ (Bình thường)</option>
+          </select>
+          <button type="button" id="btn-slips-bulk-flag" class="admin-btn is-sm">Gắn cờ</button>
+        </div>
+        <div class="bulk-group">
+          <select id="slips-bulk-note-mode" class="admin-select" style="width: auto; min-height: 34px;">
+            <option value="append">Nối ghi chú</option>
+            <option value="replace">Ghi đè ghi chú</option>
+          </select>
+          <input type="text" id="slips-bulk-note-input" class="admin-input" style="width: 190px; min-height: 34px;" placeholder="Nội dung ghi chú chung...">
+          <button type="button" id="btn-slips-bulk-note" class="admin-btn is-sm">Lưu ghi chú</button>
+        </div>
+        <button type="button" id="btn-slips-bulk-edit" class="admin-btn is-sm is-primary">✏️ Sửa nhiều dòng</button>
+        <button type="button" id="btn-slips-bulk-delete" class="admin-btn is-sm is-danger">🗑 Xóa chọn</button>
+        <button type="button" id="btn-slips-bulk-restore" class="admin-btn is-sm is-primary" style="display: none;">♻️ Khôi phục</button>
+        <button type="button" id="btn-slips-bulk-purge" class="admin-btn is-sm is-danger" style="display: none;">❌ Xóa vĩnh viễn</button>
+      </div>
+
+      <div class="table-card">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th style="width: 36px;"><input type="checkbox" id="slips-select-all" class="row-check" title="Chọn tất cả"></th>
+              <th>Hóa đơn</th>
+              <th>Người nhận</th>
+              <th>Gửi về (Chành xe / ĐC)</th>
+              <th>Số kiện</th>
+              <th>Cờ đánh dấu</th>
+              <th>Ghi chú</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="slips-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 2: MẪU TEM THIẾT KẾ -->
+    <section id="pane-templates" style="display: none;">
+      <div class="toolbar-card">
+        <div class="toolbar-search">
+          <input type="text" id="tpl-search" class="admin-input" placeholder="Tìm tên mẫu, mã mẫu, danh mục, ghi chú...">
+        </div>
+        <select id="tpl-flag-filter" class="admin-select" style="width: auto;">
+          <option value="all">Tất cả cờ</option>
+          <option value="none">⚪ Bình thường</option>
+          <option value="attention">🟡 Cần chú ý</option>
+          <option value="review">🔵 Xem xét lại</option>
+          <option value="urgent">🔴 Gấp / Quan trọng</option>
+          <option value="resolved">🟢 Đã xử lý</option>
+        </select>
+        <select id="tpl-pub-filter" class="admin-select" style="width: auto;">
+          <option value="">Tất cả trạng thái</option>
+          <option value="1">✓ Đang xuất bản</option>
+          <option value="0">Nháp</option>
+        </select>
+        <button type="button" id="tpl-trash-toggle" class="admin-btn">🗑 Thùng rác</button>
+      </div>
+
+      <div id="tpls-bulk-bar" class="bulk-bar" style="display: none;">
+        <span class="bulk-count" id="tpls-bulk-count">Đã chọn 0 mẫu</span>
+        <div class="bulk-group">
+          <select id="tpls-bulk-flag-select" class="admin-select" style="width: auto; min-height: 34px;">
+            <option value="attention">🟡 Cần chú ý</option>
+            <option value="review">🔵 Xem xét lại</option>
+            <option value="urgent">🔴 Gấp / Quan trọng</option>
+            <option value="resolved">🟢 Đã xử lý</option>
+            <option value="none">⚪ Gỡ cờ</option>
+          </select>
+          <button type="button" id="btn-tpls-bulk-flag" class="admin-btn is-sm">Gắn cờ</button>
+        </div>
+        <div class="bulk-group">
+          <select id="tpls-bulk-note-mode" class="admin-select" style="width: auto; min-height: 34px;">
+            <option value="append">Nối ghi chú</option>
+            <option value="replace">Ghi đè ghi chú</option>
+          </select>
+          <input type="text" id="tpls-bulk-note-input" class="admin-input" style="width: 190px; min-height: 34px;" placeholder="Ghi chú mẫu...">
+          <button type="button" id="btn-tpls-bulk-note" class="admin-btn is-sm">Lưu ghi chú</button>
+        </div>
+        <button type="button" id="btn-tpls-bulk-pub" class="admin-btn is-sm is-primary">Bật xuất bản</button>
+        <button type="button" id="btn-tpls-bulk-unpub" class="admin-btn is-sm">Tắt xuất bản</button>
+        <button type="button" id="btn-tpls-bulk-delete" class="admin-btn is-sm is-danger">🗑 Xóa chọn</button>
+        <button type="button" id="btn-tpls-bulk-restore" class="admin-btn is-sm is-primary" style="display: none;">♻️ Khôi phục</button>
+        <button type="button" id="btn-tpls-bulk-purge" class="admin-btn is-sm is-danger" style="display: none;">❌ Xóa vĩnh viễn</button>
+      </div>
+
+      <div class="table-card">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th style="width: 36px;"><input type="checkbox" id="tpls-select-all" class="row-check" title="Chọn tất cả"></th>
+              <th>Tên mẫu tem</th>
+              <th>Kích thước</th>
+              <th>Trang In</th>
+              <th>Cờ đánh dấu</th>
+              <th>Ghi chú</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="tpls-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 3: LOG IN & XUẤT DỮ LIỆU -->
+    <section id="pane-logs" style="display: none;">
+      <div class="tools-grid">
+        <div class="tool-card">
+          <h3>📦 Sao lưu &amp; Import sang Phần mềm nội bộ</h3>
+          <p>Xuất toàn bộ Mẫu tem &amp; Phiếu kiện ra file JSON chuẩn hoặc file SQL chuẩn MySQL để import thẳng vào phpMyAdmin.</p>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px;">
+            <button type="button" id="btn-export-json" class="admin-btn is-primary">📥 Export JSON Bundle</button>
+            <button type="button" id="btn-export-sql" class="admin-btn">🗄️ Export SQL (MySQL / phpMyAdmin)</button>
+            <button type="button" id="btn-import-json" class="admin-btn">📤 Import JSON</button>
+            <input type="file" id="file-import-bundle" accept=".json,application/json" style="display: none;">
+          </div>
+        </div>
+
+        <div class="tool-card">
+          <h3>🔐 Đổi mã PIN quản trị</h3>
+          <p>Khóa bảo vệ trang quản trị Database và API sửa/xóa dữ liệu khi vận hành trên mạng LAN hoặc Online.</p>
+          <form id="change-pin-form" style="display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 6px; align-items: center;">
+            <input type="password" id="pin-old" class="admin-input" placeholder="PIN cũ" required>
+            <input type="password" id="pin-new" class="admin-input" placeholder="PIN mới (>=4 ký tự)" required>
+            <input type="password" id="pin-confirm" class="admin-input" placeholder="Nhập lại PIN" required>
+            <button type="submit" class="admin-btn is-primary">Đổi PIN</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="toolbar-card">
+        <select id="log-month-select" class="admin-select" style="width: auto;"></select>
+        <div class="toolbar-search">
+          <input type="text" id="log-search" class="admin-input" placeholder="Lọc log theo mã HĐ, tên máy in, loại tem...">
+        </div>
+        <button type="button" id="btn-refresh-logs" class="admin-btn">🔄 Tải lại log</button>
+      </div>
+
+      <div class="table-card">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>Thời gian</th>
+              <th>Nguồn</th>
+              <th>Loại tem / HĐ</th>
+              <th>Máy in</th>
+              <th>Số lượng</th>
+              <th>Trạng thái &amp; Chi tiết</th>
+            </tr>
+          </thead>
+          <tbody id="logs-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<!-- MODAL CHỈNH SỬA / SỬA HÀNG LOẠT -->
+<div id="admin-modal-backdrop" class="admin-modal-backdrop" role="dialog" aria-modal="true">
+  <div class="admin-modal">
+    <div class="admin-modal-head">
+      <span id="admin-modal-title">Chỉnh sửa</span>
+      <button type="button" id="admin-modal-close" class="admin-btn is-sm">✕</button>
+    </div>
+    <div id="admin-modal-body" class="admin-modal-body"></div>
+    <div class="admin-modal-foot">
+      <button type="button" id="admin-modal-cancel" class="admin-btn">Đóng</button>
+      <button type="button" id="admin-modal-save" class="admin-btn is-primary">Lưu thay đổi</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/admin/admin-api.js"></script>
+<script src="js/admin/admin-app.js"></script>
+</body>
+</html>

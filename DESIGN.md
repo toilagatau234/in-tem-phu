@@ -122,3 +122,32 @@ Hệ thống tự động co giãn tỷ lệ font, padding và khoảng cách d�
 ### 5.4. Định hướng Phiếu Kiện Tem Cuộn Nhiệt Khổ 100mm (Kế hoạch nâng cấp Xprinter)
 - Khi xưởng triển khai máy in **iPOS** đảm nhận in tem phụ 58×40mm, máy **Xprinter** sẽ được chuyển đổi sang khổ tem cuộn nhiệt **khổ 100mm** (ví dụ 100×50mm, 100×60mm hoặc 100×75mm).
 - Bố cục tem cuộn 100mm giữ nguyên cấu trúc 2 vùng trực quan (Người nhận & Điểm đến bên trái / Kiện, HĐ, Người gửi bên phải), tối ưu tỷ lệ mm chuẩn sắc nét khi in nhiệt trực tiếp mà không cần cắt giấy thủ công từ tờ A4.
+
+## 6. Trang Thiết Kế Tem Độc Lập (`designer.html`) — Đã chốt với người dùng
+
+- **Phạm vi & Lộ trình 2 giai đoạn:**
+  - **Giai đoạn 1 (Hiện tại):** Hoàn thiện toàn bộ trình thiết kế tem chi tiết chạy 100% offline tại `designer.html` (lưu mẫu cục bộ qua `localStorage` + Xuất/Nhập file `.json` + Xuất ảnh PNG 300 DPI + In A4 dàn trang tự động qua `window.print()`).
+  - **Giai đoạn 2 (Tiếp theo):** Đồng bộ lưu mẫu chung qua máy chủ LAN (`server.js` `/api/templates`), xuất bản mẫu từ `designer.html` sang `index.html` để nhân viên chỉ việc chọn và in, cùng luồng in tem cuộn kích thước tùy chỉnh qua máy chủ.
+- **Lối vào kín đáo từ `index.html`:** Đặt biểu tượng nhỏ gọn, tông màu trầm (`.icon-btn`) ở góc phải Header cạnh nút đổi Sáng/Tối — thuận tiện cho quản lý truy cập nhưng không gây chú ý để tránh nhân viên kho bấm nhầm.
+- **Phân tách vai trò:** Mọi thao tác thiết kế và cấu hình mẫu đều thực hiện tại `designer.html`. Nhân viên tại `index.html` chỉ tập trung thao tác in nhanh, không có công cụ sửa mẫu.
+- **Trải nghiệm thiết kế kiểu Canva:**
+  - Kéo thả trực tiếp các thẻ thành phần (Văn bản, Dòng 2 vế, Đường kẻ, Khung/Hình khối, Bảng, Mã vạch Code128/EAN-13, Mã QR, Hình ảnh có lọc đen-trắng, Icon kho vận) từ cột trái vào đúng vị trí trên trang tem.
+  - Kéo thả di chuyển, 8 tay nắm chỉnh kích thước, tay nắm xoay, đường gióng hút nam châm (Smart Snap), thước đo milimet, thanh công cụ nổi nhanh cạnh phần tử chọn, chọn nhiều phần tử, lớp (Layers), khóa vị trí (Lock), Undo/Redo.
+- **Mẫu khởi tạo (Starter Templates) có thể chỉnh sửa & lưu tự do:**
+  - Gồm 6 mẫu thực tế (Tem Hũ thuỷ tinh 58×40, Tem Hộp nhựa GPPS 58×40, Tem Sản phẩm & Mã vạch/Giá 50×30, Phiếu kiện chành xe 80×60, Tem QR thông tin 50×50, Tem Cảnh báo dễ vỡ 80×50) và Mẫu trắng.
+  - Người dùng có thể mở thiết kế lại bất kỳ mẫu khởi tạo nào và lưu đè bất cứ lúc nào (có nút **Khôi phục gốc** nếu muốn quay lại mẫu ban đầu), hoặc lưu thành bản mẫu mới.
+- **Khổ tem đa dạng (Giới hạn máy in tem tối đa 80mm):** Hỗ trợ các preset tem cuộn tối đa 80mm (`58×40`, `50×30`, `40×30`, `35×22`, `50×50`, `75×50`, `80×50`, `80×60`, `80×80`, `Ø45mm`) cùng dải ngang in A4 (`196×40`, `196×50`) và nhập kích thước tùy chỉnh `Rộng × Cao` theo `mm`, đảo chiều ngang/dọc, lề an toàn và hình dáng bế góc tròn/hình tròn. Phiếu kiện trên máy in tem cuộn thiết kế tối đa ở khổ 80mm.
+- **Tính tương thích mở rộng cho Giai đoạn 2:** Dữ liệu mẫu JSON (`schemaVersion: 1`) tích hợp sẵn siêu dữ liệu biến động (`{{...}}`) và cấu hình xuất bản (`indexConfig: { enabled, categoryLabel, fields }`) để giai đoạn 2 kết nối trực tiếp vào `index.html` không cần viết lại dữ liệu mẫu.
+
+## 7. Kiến trúc Module hóa Frontend, Database & Trang Quản trị (Đã chốt với người dùng)
+
+1. **Module hóa `index.html` & `js/app/` (Bước 1):**
+   - `index.html` giữ vai trò khung vỏ (shell) gọn nhẹ; toàn bộ form nhập và modal được tách sang `js/app/views/` (`glass-jar-view.js`, `plastic-box-view.js`, `shipping-label-view.js`, `modals-view.js`, `mount.js`).
+   - Logic ứng dụng trong `js/app.js` được tách thành các module IIFE chuyên biệt dưới namespace chung `window.TEMApp` (`storage-repo.js`, `state.js`, `renderers.js`, `preview.js`, `printers.js`, `mixed.js`, `kiotviet-ui.js`, `lan-sync.js`).
+   - Toàn bộ module chạy thuần HTML/CSS/JS offline 100%, không framework, không CDN, không ES Module `import/export` để tương thích hoàn toàn khi mở trực tiếp bằng `file://` qua file `.bat` lẫn qua mạng LAN / Online.
+2. **Database, Log in ấn & Trang quản trị `admin.html` (Bước 2):**
+   - Dùng SQLite cục bộ (`data/warehouse.db`) lưu 2 thực thể cốt lõi: `label_templates` (mẫu thiết kế tem) và `shipping_slips` (phiếu kiện chành xe). Lịch sử in tem ghi ra file log nối tiếp theo tháng `logs/print-YYYY-MM.jsonl` để giữ DB nhẹ và sạch.
+   - Hỗ trợ xuất toàn bộ dữ liệu ra `.json` (bundle chuẩn hóa) và `.sql` (chuẩn MySQL/phpMyAdmin) để dễ dàng import sang phần mềm nội bộ sau này.
+   - Trang quản trị dữ liệu riêng `admin.html` được khóa bằng mật khẩu/PIN cấu hình cục bộ (nhân viên vẫn mở `index.html` in nhanh bình thường), hỗ trợ tìm kiếm, lọc, chọn nhiều dòng sửa cùng lúc (bulk edit), thêm ghi chú, gắn cờ cần chú ý/xem xét lại và xóa mềm/khôi phục.
+3. **Vận hành Online & Tự động cập nhật qua GitHub Actions (Bước 3):**
+   - Khi chuyển sang online và push code lên GitHub (`main`), GitHub Actions tự động chạy kiểm thử và đồng bộ mã nguồn mới về máy kho thông qua đường dẫn cố định (không dùng link Cloudflare Quick Tunnel thay đổi mỗi khi khởi động lại máy), bảo toàn dữ liệu kho trong `data/` và `logs/`.

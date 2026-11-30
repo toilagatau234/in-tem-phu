@@ -272,6 +272,21 @@ svg.icon {
 :root[data-theme="dark"] .theme-toggle .sun { display: none; }
 :root[data-theme="dark"] .theme-toggle .moon { display: block; }
 
+/* Loi vao kin dao den trang Thiet Ke Tem (tranh nhan vien bam nham) */
+.designer-entry-link {
+  text-decoration: none;
+  opacity: 0.48;
+  border-color: transparent;
+  background: transparent;
+}
+
+.designer-entry-link:hover,
+.designer-entry-link:focus-visible {
+  opacity: 1;
+  border-color: var(--border);
+  background: var(--surface-2);
+}
+
 /* ==========================================================================
    2. WORKSPACE 2 CỘT
    ========================================================================== */
@@ -793,6 +808,10 @@ svg.icon {
   font-size: var(--text-xs);
   font-weight: var(--weight-strong);
   color: var(--text);
+}
+
+.mixed-builder-card .chip:not([aria-pressed="true"]) {
+  background: var(--surface);
 }
 
 .mixed-row-inputs {
@@ -1964,6 +1983,72 @@ svg.icon {
 @media screen {
   .parcel-label.storage-label {
     box-shadow: 0 0 0 1.5px var(--accent, #16a34a);
+  }
+}
+
+/* Giao dien in nhanh cac mau tu thiet ke da xuat ban tu Designer (Giai doan 2) */
+.custom-tpl-info-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  margin-bottom: var(--space-3);
+  font-size: var(--text-xs);
+}
+
+.custom-tpl-mode-pill {
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.custom-roll-frame {
+  width: calc(var(--custom-w, 58mm) * var(--scale, 1));
+  height: calc(var(--custom-h, 40mm) * var(--scale, 1));
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  border-radius: 4px;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.10);
+  overflow: hidden;
+  position: relative;
+}
+
+.custom-roll-frame .custom-roll-sheet {
+  transform: scale(var(--scale, 1));
+  transform-origin: top left;
+}
+
+.custom-a4-sheet {
+  width: 210mm;
+  height: 297mm;
+  background: #ffffff;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.custom-a4-cell.has-crop {
+  outline: 0.2mm dashed #888888;
+}
+
+@media print {
+  .custom-roll-frame {
+    width: var(--custom-w, 58mm) !important;
+    height: var(--custom-h, 40mm) !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  .custom-roll-frame .custom-roll-sheet {
+    transform: none !important;
   }
 }
 

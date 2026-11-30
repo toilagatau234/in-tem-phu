@@ -20,7 +20,7 @@ window.TEM.glassJar = {
   impAddress: '716 Nguyễn Huệ, Phường Mỹ Trà, Tỉnh Đồng Tháp.',
   cbNumber: '04/ĐTL/2026',
   packUnit: 'hũ/thùng',
-  capacities: ['25 ml', '30 ml', '50 ml', '70 ml', '75 ml', '85 ml', '100 ml', '150 ml', '180 ml', '200 ml', '250 ml', '250 ml', '300 ml', "350 ml", '380 ml', '400 ml', '500 ml', '580 ml', '750 ml', '1000 ml', '1500 ml', '2000 ml', '3000 ml',],
+  capacities: ['25 ml', '30 ml', '50 ml', '70 ml', '75 ml', '80 ml', '85 ml', '100 ml', '150 ml', '180 ml', '200 ml', '250 ml', '280 ml', '300 ml', "350 ml", '380 ml', '400 ml', '500 ml', '580 ml', '750 ml', '1000 ml', '1500 ml', '2000 ml', '3000 ml',],
   countPresets: [10, 20, 30, 50, 100]
 };
 

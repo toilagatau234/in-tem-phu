@@ -1,0 +1,50 @@
+name: Verify and Deploy to Warehouse
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: warehouse-deploy
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Automated Test Suite
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run unit, DB, security and module checks
+        run: |
+          node tests/db_admin_test.js
+          node tests/modular_app_test.js
+          node tests/mixed_isolation_plastic_chips_test.js
+          node tests/desktop_a4_routing_test.js
+          node tests/storage_slip_test.js
+          node tests/multi_fix_test.js
+          node tests/kiotviet_parser_test.js
+          node tests/designer_verify_test.js
+
+  deploy_warehouse:
+    name: Auto Update Warehouse PC
+    needs: verify
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Windows, warehouse]
+    steps:
+      - name: Pull latest code and restart print server
+        shell: powershell
+        run: |
+          $appDir = $env:IN_TEM_PHU_DIR
+          if (-not $appDir -or -not (Test-Path $appDir)) {
+            throw "Bien moi truong IN_TEM_PHU_DIR chua duoc thiet lap. Hay chay tien-ich\9-Cai-Dat-Auto-Update-GitHub.bat tren may kho."
+          }
+          & (Join-Path $appDir "scripts\deploy_warehouse.ps1") -AppDir $appDir -Port 3000

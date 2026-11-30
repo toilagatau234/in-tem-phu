@@ -8,7 +8,9 @@ param(
     [int]$StartNumber = 1,
     [int]$TestPreview = 0,
     [string]$DocumentName = "DTL In Tem Phu",
-    [string]$PaperMode = "auto"
+    [string]$PaperMode = "auto",
+    [double]$WidthMm = 0,
+    [double]$HeightMm = 0
 )
 
 Add-Type -AssemblyName System.Drawing
@@ -58,7 +60,8 @@ $doc.PrinterSettings.PrinterName = $PrinterName
 $doc.DocumentName = $DocumentName
 
 $rollNameRegex = "Xprinter|XP-|KPOS|4BARCODE|3B-365|365B|iPOS|Barcode|Label|Thermal|Gprinter|HPRT"
-$isRollPrinter = ($PaperMode -eq "roll58x40") -or ($PaperMode -eq "auto" -and ($PrinterName -match $rollNameRegex))
+$isCustomRoll = ($PaperMode -eq "custom" -and $WidthMm -gt 0 -and $HeightMm -gt 0)
+$isRollPrinter = ($PaperMode -eq "roll58x40") -or $isCustomRoll -or ($PaperMode -eq "auto" -and ($PrinterName -match $rollNameRegex))
 
 if ($TestPreview -eq 0 -and -not $doc.PrinterSettings.IsValid) {
     # Tu dong tim may in tuong thich neu ten bi lech (VD: Copy 1 hoac viet tat)
@@ -80,8 +83,29 @@ if ($TestPreview -eq 0 -and -not $doc.PrinterSettings.IsValid) {
     exit 2
 }
 
-# 2. Cau hinh kho giay va chieu in (Roll 58x40 hoac Van phong A4: Brother, Canon, HP...)
-if ($isRollPrinter) {
+# 2. Cau hinh kho giay va chieu in (Custom roll <= 80mm, Roll 58x40 hoac Van phong A4)
+if ($isCustomRoll) {
+    $w100 = [int][Math]::Round($WidthMm * 100 / 25.4)
+    $h100 = [int][Math]::Round($HeightMm * 100 / 25.4)
+    $foundCustom = $null
+    foreach ($p in $doc.PrinterSettings.PaperSizes) {
+        if (([Math]::Abs($p.Width - $w100) -le 10 -and [Math]::Abs($p.Height - $h100) -le 10) -or
+            ([Math]::Abs($p.Width - $h100) -le 10 -and [Math]::Abs($p.Height - $w100) -le 10)) {
+            $foundCustom = $p
+            break
+        }
+    }
+    if (-not $foundCustom) {
+        $safeSizeName = "DTL_" + [int][Math]::Round($WidthMm) + "x" + [int][Math]::Round($HeightMm)
+        $foundCustom = New-Object System.Drawing.Printing.PaperSize($safeSizeName, $w100, $h100)
+    }
+    $doc.DefaultPageSettings.PaperSize = $foundCustom
+    if ($WidthMm -ge $HeightMm) {
+        $doc.DefaultPageSettings.Landscape = ($doc.DefaultPageSettings.PaperSize.Width -lt $doc.DefaultPageSettings.PaperSize.Height)
+    } else {
+        $doc.DefaultPageSettings.Landscape = ($doc.DefaultPageSettings.PaperSize.Width -gt $doc.DefaultPageSettings.PaperSize.Height)
+    }
+} elseif ($isRollPrinter) {
     $foundPaper = $null
     # Tim kho theo kich thuoc thuc te ~58x40mm (Width 220-235, Height 150-165)
     foreach ($p in $doc.PrinterSettings.PaperSizes) {

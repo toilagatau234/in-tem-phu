@@ -10,7 +10,13 @@ const path = require('path');
 const vm = require('vm');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const appJsCode = fs.readFileSync(path.join(ROOT_DIR, 'js', 'app.js'), 'utf-8');
+const printersJsCode = fs.readFileSync(path.join(ROOT_DIR, 'js', 'app', 'printers.js'), 'utf-8');
+const appAllJsCode = [
+  fs.readFileSync(path.join(ROOT_DIR, 'js', 'app.js'), 'utf-8'),
+  ...fs.readdirSync(path.join(ROOT_DIR, 'js', 'app'))
+    .filter(f => f.endsWith('.js'))
+    .map(f => fs.readFileSync(path.join(ROOT_DIR, 'js', 'app', f), 'utf-8'))
+].join('\n');
 const serverJsCode = fs.readFileSync(path.join(ROOT_DIR, 'server.js'), 'utf-8');
 
 console.log('--- RUNNING DESKTOP A4 ROUTING & CLIENT ISOLATION TESTS ---');
@@ -21,8 +27,8 @@ assert.ok(/rollRegex\s*=.*ipos/i.test(serverJsCode), 'server.js rollRegex cần 
 console.log('✓ server.js isServerHost & iPOS regex check passed');
 
 // 2. Kiểm tra detectMobileClient bằng VM với các User-Agent & kích thước màn hình khác nhau
-const detectMatch = appJsCode.match(/function detectMobileClient\(\)[\s\S]*?\n  \}/);
-assert.ok(detectMatch, 'Không tìm thấy hàm detectMobileClient trong js/app.js');
+const detectMatch = printersJsCode.match(/function detectMobileClient\(\)[\s\S]*?\n  \}/);
+assert.ok(detectMatch, 'Không tìm thấy hàm detectMobileClient trong js/app/printers.js');
 
 function evalDetectMobile({ userAgent, innerWidth, maxTouchPoints = 0, hasTouch = false }) {
   const win = {
@@ -83,8 +89,8 @@ assert.strictEqual(
 console.log('✓ detectMobileClient boundary tests passed (Windows touch/narrow vs Android/iPhone)');
 
 // 3. Kiểm tra logic migration localStorage trên Máy Quản Lý (không còn kẹt "Canon")
-const applyMatch = appJsCode.match(/function applyDetectedPrinters\([\s\S]*?\n  \}/);
-assert.ok(applyMatch, 'Không tìm thấy hàm applyDetectedPrinters trong js/app.js');
+const applyMatch = printersJsCode.match(/function applyDetectedPrinters\([\s\S]*?\n  \}/);
+assert.ok(applyMatch, 'Không tìm thấy hàm applyDetectedPrinters trong js/app/printers.js');
 
 function testApplyDetectedPrinters(isServerHost, isMobile, initialStorage) {
   const storage = Object.assign({}, initialStorage);
@@ -133,15 +139,15 @@ assert.strictEqual(staffResult.storage.dtl_a4_source, 'local_server', 'Phải đ
 console.log('✓ applyDetectedPrinters migration & role isolation passed');
 
 // 4. Kiểm tra nhánh handlePrintAction: A4 trên Desktop luôn gọi window.print(), không gọi sendPrintJobToServer()
-const handleMatch = appJsCode.match(/function handlePrintAction\(\)[\s\S]*?\n    \}/);
-assert.ok(handleMatch, 'Không tìm thấy hàm handlePrintAction trong js/app.js');
+const handleMatch = printersJsCode.match(/function handlePrintAction\(\)[\s\S]*?\n  \}/);
+assert.ok(handleMatch, 'Không tìm thấy hàm handlePrintAction trong js/app/printers.js');
 assert.ok(handleMatch[0].includes("if (state.printer === 'xprinter')") &&
           handleMatch[0].includes('if (window.__IS_REMOTE_MOBILE__)') &&
           handleMatch[0].includes('window.print()'),
   'handlePrintAction phải tách rõ Xprinter (server), Mobile A4 (server), và Desktop A4 (window.print)');
 
-// Kiểm tra không còn chuỗi cũ "80mm" trong js/app.js
-assert.ok(!appJsCode.includes('80mm'), 'js/app.js không nên còn nhắc khổ 80mm cũ (đã chốt lộ trình 100mm & iPOS 58x40)');
+// Kiểm tra không còn chuỗi cũ "80mm" trong js/app.js và js/app/*.js
+assert.ok(!appAllJsCode.includes('80mm'), 'js/app.js và js/app/*.js không nên còn nhắc khổ 80mm cũ (đã chốt lộ trình 100mm & iPOS 58x40)');
 console.log('✓ handlePrintAction & 100mm/iPOS roadmap check passed');
 
 console.log('--- ALL DESKTOP A4 ROUTING & CLIENT ISOLATION TESTS PASSED ---');

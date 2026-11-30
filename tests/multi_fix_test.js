@@ -16,11 +16,21 @@ function runChecks() {
   const results = [];
   const rootDir = path.join(__dirname, '..');
 
-  // Đọc các file liên quan
+  // Đọc các file liên quan (hỗ trợ kiến trúc module js/app/* và js/app/views/*)
   const labelCss = fs.readFileSync(path.join(rootDir, 'css', 'label.css'), 'utf-8');
   const appCss = fs.readFileSync(path.join(rootDir, 'css', 'app.css'), 'utf-8');
-  const appJs = fs.readFileSync(path.join(rootDir, 'js', 'app.js'), 'utf-8');
-  const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf-8');
+  const appJs = [
+    fs.readFileSync(path.join(rootDir, 'js', 'app.js'), 'utf-8'),
+    ...fs.readdirSync(path.join(rootDir, 'js', 'app'))
+      .filter(f => f.endsWith('.js'))
+      .map(f => fs.readFileSync(path.join(rootDir, 'js', 'app', f), 'utf-8'))
+  ].join('\n');
+  const indexHtml = [
+    fs.readFileSync(path.join(rootDir, 'index.html'), 'utf-8'),
+    ...fs.readdirSync(path.join(rootDir, 'js', 'app', 'views'))
+      .filter(f => f.endsWith('.js'))
+      .map(f => fs.readFileSync(path.join(rootDir, 'js', 'app', 'views', f), 'utf-8'))
+  ].join('\n');
 
   // TEST 1: Khử header & footer trên bản in A4
   // Kiểm tra @page có margin: 0 và size: A4 portrait

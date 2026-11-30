@@ -10,6 +10,9 @@ const path = require('path');
 const os = require('os');
 const net = require('net');
 const { spawn, execSync, execFile } = require('child_process');
+const { WarehouseDB } = require('./lib/db');
+const { AdminAuth } = require('./lib/admin-auth');
+const { createAdminRequestHandler } = require('./lib/admin-routes');
 
 // Cau hinh tinh nang tam thoi: chay song song 2 may in tem cuon 58x40mm (Xprinter + KPOS 365B)
 const ROLL_PARALLEL_CONFIG = {
@@ -32,6 +35,17 @@ process.on('unhandledRejection', (reason) => {
 
 const PORT = parseInt(process.env.PORT, 10) || 3000;
 const ROOT_DIR = __dirname;
+
+const warehouseDB = new WarehouseDB({
+  rootDir: ROOT_DIR,
+  dataDir: process.env.WAREHOUSE_DATA_DIR || path.join(ROOT_DIR, 'data'),
+  logsDir: process.env.WAREHOUSE_LOGS_DIR || path.join(ROOT_DIR, 'logs'),
+  templatesDir: process.env.WAREHOUSE_TEMPLATES_DIR || path.join(ROOT_DIR, 'templates')
+});
+const adminAuth = new AdminAuth({
+  rootDir: ROOT_DIR,
+  dataDir: process.env.WAREHOUSE_DATA_DIR || path.join(ROOT_DIR, 'data')
+});
 
 // Dữ liệu mẫu tem chuẩn
 const D = {
@@ -1508,6 +1522,23 @@ async function runPrintJobAsync(job) {
     const finishTime = new Date().toLocaleTimeString('vi-VN');
     console.log(`[${finishTime}] ✅ Hoàn tất Lệnh in #${job.id}!`);
 
+    try {
+      warehouseDB.appendPrintLog({
+        source: 'server',
+        jobId: job.id,
+        category: job.data && job.data.category,
+        mode: job.data && job.data.mode,
+        printer: (result && result.printer) || (job.data && job.data.printer),
+        count: (result && (result.count || result.totalCount)) || (job.data && job.data.count) || 1,
+        orderCode: job.data && job.data.shippingOrderCode ? job.data.shippingOrderCode : undefined,
+        status: 'SUCCESS',
+        summary: result && result.summary ? result.summary : ''
+      });
+      if (job.data && job.data.category === 'shipping-label') {
+        warehouseDB.recordShippingPrintFromJob(job.data);
+      }
+    } catch (logErr) {}
+
     broadcastSSE({
       type: 'PRINT_STATUS',
       status: 'SUCCESS',
@@ -1521,8 +1552,27 @@ async function runPrintJobAsync(job) {
     const errorTime = new Date().toLocaleTimeString('vi-VN');
     if (isJobCancelled(jobCtx) || (err && err.isCancelled)) {
       console.log(`[${errorTime}] 🛑 Lệnh in #${job.id} đã dừng và hủy hoàn toàn.`);
+      try {
+        warehouseDB.appendPrintLog({
+          source: 'server',
+          jobId: job.id,
+          category: job.data && job.data.category,
+          printer: job.data && job.data.printer,
+          status: 'CANCELLED'
+        });
+      } catch (logErr) {}
     } else {
       console.error(`[${errorTime}] ❌ Lỗi xử lý Lệnh in #${job.id}:`, err.message);
+      try {
+        warehouseDB.appendPrintLog({
+          source: 'server',
+          jobId: job.id,
+          category: job.data && job.data.category,
+          printer: job.data && job.data.printer,
+          status: 'ERROR',
+          error: err.message
+        });
+      } catch (logErr) {}
 
       broadcastSSE({
         type: 'PRINT_STATUS',
@@ -1536,6 +1586,161 @@ async function runPrintJobAsync(job) {
   } finally {
     activePrintJobs.delete(job.id);
     activeJobCount = Math.max(0, activeJobCount - 1);
+  }
+}
+
+// ==========================================================================
+// GIAI DOAN 2: LUU TRU MAU THIET KE CHUNG MANG LAN (templates/*.json)
+// VA IN TEM TUY CHINH QUA MAY CHU (TOI DA 80MM CHO MAY IN TEM CUON)
+// ==========================================================================
+const TEMPLATES_DIR = path.join(ROOT_DIR, 'templates');
+
+function ensureTemplatesDir() {
+  if (!fs.existsSync(TEMPLATES_DIR)) {
+    fs.mkdirSync(TEMPLATES_DIR, { recursive: true });
+  }
+}
+
+function sanitizeTemplateId(rawId) {
+  const clean = String(rawId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  return clean.slice(0, 80);
+}
+
+function listSavedTemplates() {
+  return warehouseDB.listPublishedPayloadTemplates();
+}
+
+function saveTemplateToServer(tpl) {
+  const saved = warehouseDB.saveTemplate(tpl, { syncDisk: true });
+  broadcastSSE({
+    type: 'TEMPLATES_UPDATED',
+    action: 'save',
+    templateId: saved.id,
+    time: new Date().toLocaleTimeString('vi-VN')
+  });
+  return saved;
+}
+
+function deleteTemplateFromServer(rawId) {
+  const result = warehouseDB.deleteTemplate(rawId, { hard: false });
+  broadcastSSE({
+    type: 'TEMPLATES_UPDATED',
+    action: 'delete',
+    templateId: result.id,
+    time: new Date().toLocaleTimeString('vi-VN')
+  });
+  return result;
+}
+
+function readJsonBody(req, maxBytes = 20 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    let total = 0;
+    const chunks = [];
+    req.on('data', chunk => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        reject(new Error('Dữ liệu gửi lên vượt quá dung lượng cho phép'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      try {
+        const str = Buffer.concat(chunks).toString('utf-8');
+        resolve(str ? JSON.parse(str) : {});
+      } catch (e) {
+        reject(new Error('JSON không hợp lệ: ' + e.message));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+async function executeCustomLabelPrintJob(payload, jobId, jobCtx) {
+  if (isJobCancelled(jobCtx)) throw new JobCancelledError();
+  const timestamp = new Date().toLocaleTimeString('vi-VN');
+  const widthMm = Number(payload.widthMm) || 58;
+  const heightMm = Number(payload.heightMm) || 40;
+  const printerType = payload.printerType === 'a4' ? 'a4' : 'roll';
+  const copies = Math.max(1, parseInt(payload.copies, 10) || 1);
+  const templateName = String(payload.templateName || 'Tem thiết kế').trim();
+
+  if (printerType === 'roll' && (widthMm > 80 || heightMm > 80)) {
+    throw new Error(`Máy in tem cuộn chỉ hỗ trợ kích thước tối đa 80mm (mẫu hiện tại: ${widthMm}×${heightMm}mm).`);
+  }
+
+  const rawList = Array.isArray(payload.imagesBase64) && payload.imagesBase64.length > 0
+    ? payload.imagesBase64
+    : (payload.imageBase64 ? [payload.imageBase64] : []);
+
+  if (rawList.length === 0) {
+    throw new Error('Thiếu dữ liệu ảnh tem để in.');
+  }
+
+  const tempFiles = [];
+  try {
+    for (let i = 0; i < rawList.length; i++) {
+      const b64 = String(rawList[i] || '').replace(/^data:image\/png;base64,/, '');
+      if (!b64) continue;
+      const tmp = path.join(os.tmpdir(), `custom_tpl_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 7)}.png`);
+      fs.writeFileSync(tmp, Buffer.from(b64, 'base64'));
+      tempFiles.push(tmp);
+    }
+
+    if (tempFiles.length === 0) {
+      throw new Error('Dữ liệu ảnh PNG không hợp lệ.');
+    }
+
+    const detected = getInstalledPrinters(false);
+    const psScript = path.join(ROOT_DIR, 'scripts', 'print_image.ps1');
+
+    let targetPrinter = payload.printerName || '';
+    let paperMode = 'a4';
+    if (printerType === 'a4') {
+      targetPrinter = targetPrinter || detected.a4Printer;
+      paperMode = 'a4';
+    } else {
+      const { allRollPrinters, readyPrinters } = await getReadyRollPrinters(detected);
+      if (isJobCancelled(jobCtx)) throw new JobCancelledError();
+      const chosen = (targetPrinter && (readyPrinters.find(p => p.name === targetPrinter) || allRollPrinters.find(p => p.name === targetPrinter)))
+        || readyPrinters[0]
+        || allRollPrinters[0]
+        || findFallbackXprinter(detected.printers || [], null);
+      if (!chosen) {
+        throw new Error('Chưa phát hiện máy in tem cuộn nào sẵn sàng trên máy chủ.');
+      }
+      targetPrinter = chosen.name;
+      const is58x40 = Math.abs(widthMm - 58) <= 0.5 && Math.abs(heightMm - 40) <= 0.5;
+      paperMode = is58x40 ? 'roll58x40' : 'custom';
+    }
+
+    const psArgs = [
+      '-NoProfile',
+      '-ExecutionPolicy', 'Bypass',
+      '-File', psScript,
+      ...(tempFiles.length === 1 ? ['-ImagePath', tempFiles[0]] : ['-ImagePaths', tempFiles.join(',')]),
+      '-PrinterName', targetPrinter,
+      '-Copies', tempFiles.length > 1 ? '1' : String(copies),
+      '-ShowNumbering', payload.showNumbering ? '1' : '0',
+      '-DocumentName', `DTL - ${templateName}`,
+      '-PaperMode', paperMode
+    ];
+    if (paperMode === 'custom') {
+      psArgs.push('-WidthMm', String(widthMm), '-HeightMm', String(heightMm));
+    }
+
+    console.log(`[${timestamp}] 🖨️  In mẫu thiết kế "${templateName}" (${widthMm}×${heightMm}mm, ${tempFiles.length > 1 ? tempFiles.length : copies} tem) -> ${targetPrinter}`);
+    await withPrinterLock(targetPrinter, () => execFileAsync('powershell', psArgs, { timeout: 60000 }, jobCtx));
+
+    return {
+      success: true,
+      printer: targetPrinter,
+      count: tempFiles.length > 1 ? tempFiles.length : copies,
+      summary: `${targetPrinter}: ${tempFiles.length > 1 ? tempFiles.length : copies} tem (${widthMm}×${heightMm}mm)`
+    };
+  } finally {
+    tempFiles.forEach(f => { try { fs.unlinkSync(f); } catch (e) {} });
   }
 }
 
@@ -1722,6 +1927,13 @@ function analyzeInvoiceProducts(invoiceDetails) {
   });
 }
 
+const handleDbAndAdminRoutes = createAdminRequestHandler({
+  db: warehouseDB,
+  auth: adminAuth,
+  readJsonBody,
+  broadcastSSE
+});
+
 const server = http.createServer((req, res) => {
   req.on('error', () => {});
   res.on('error', () => {});
@@ -1824,6 +2036,17 @@ const server = http.createServer((req, res) => {
   }
 
   // 3. Endpoint thông tin server & máy in nhận diện
+  if (req.url === '/api/health') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+    res.end(JSON.stringify({
+      ok: true,
+      uptimeSec: Math.round(process.uptime()),
+      nodeVersion: process.version,
+      dbReady: !!warehouseDB.db
+    }));
+    return;
+  }
+
   if (req.url === '/api/info') {
     const rawRemote = (req.socket && req.socket.remoteAddress ? req.socket.remoteAddress : '').replace(/^::ffff:/, '');
     const { networkIPs: liveNetworkIPs, primaryIP: livePrimaryIP } = getPrimaryNetworkInfo();
@@ -2061,9 +2284,207 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // 4. Phục vụ file tĩnh (HTML, CSS, JS)
+  // 3.6. API dong bo mau thiet ke qua mang LAN (Giai doan 2)
+  const cleanUrlPath = req.url.split('?')[0];
+  if (cleanUrlPath === '/api/templates' || cleanUrlPath.startsWith('/api/templates/')) {
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type'
+      });
+      res.end();
+      return;
+    }
+
+    if (req.method === 'GET' && cleanUrlPath === '/api/templates') {
+      try {
+        const templates = listSavedTemplates();
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+        res.end(JSON.stringify({ success: true, templates }));
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && cleanUrlPath === '/api/templates') {
+      readJsonBody(req, 10 * 1024 * 1024)
+        .then(payload => {
+          const saved = saveTemplateToServer(payload);
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: true, template: saved }));
+        })
+        .catch(err => {
+          res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        });
+      return;
+    }
+
+    if (req.method === 'DELETE' && cleanUrlPath.startsWith('/api/templates/')) {
+      const targetId = decodeURIComponent(cleanUrlPath.slice('/api/templates/'.length));
+      try {
+        const result = deleteTemplateFromServer(targetId);
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+        res.end(JSON.stringify(Object.assign({ success: true }, result)));
+      } catch (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      }
+      return;
+    }
+  }
+
+  // 3.7. API in tem tu thiet ke (ho tro kich thuoc tuy chinh toi da 80mm tren may in tem cuon)
+  if (cleanUrlPath === '/api/print-custom-label') {
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type'
+      });
+      res.end();
+      return;
+    }
+
+    if (req.method === 'POST') {
+      readJsonBody(req, 25 * 1024 * 1024)
+        .then(payload => {
+          const widthMm = Number(payload.widthMm) || 58;
+          const heightMm = Number(payload.heightMm) || 40;
+          const printerType = payload.printerType === 'a4' ? 'a4' : 'roll';
+          if (printerType === 'roll' && (widthMm > 80 || heightMm > 80)) {
+            res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+            res.end(JSON.stringify({
+              success: false,
+              error: `Máy in tem cuộn chỉ hỗ trợ kích thước tối đa 80mm (mẫu hiện tại: ${widthMm}×${heightMm}mm).`
+            }));
+            return;
+          }
+          const rawList = Array.isArray(payload.imagesBase64) && payload.imagesBase64.length > 0
+            ? payload.imagesBase64
+            : (payload.imageBase64 ? [payload.imageBase64] : []);
+          if (rawList.length === 0) {
+            res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+            res.end(JSON.stringify({ success: false, error: 'Thiếu dữ liệu ảnh PNG để in' }));
+            return;
+          }
+
+          jobCounter++;
+          const jobId = jobCounter;
+          const queuePos = activeJobCount;
+          const timestamp = new Date().toLocaleTimeString('vi-VN');
+
+          activeJobCount++;
+          const jobCtx = createJobContext(jobId);
+
+          broadcastSSE({
+            type: 'PRINT_COMMAND',
+            jobId,
+            queuePosition: queuePos,
+            data: {
+              category: 'custom-template',
+              templateName: payload.templateName || 'Tem thiết kế',
+              count: rawList.length > 1 ? rawList.length : (parseInt(payload.copies, 10) || 1),
+              printer: printerType === 'a4' ? 'canon' : 'xprinter'
+            },
+            time: timestamp
+          });
+
+          (async () => {
+            try {
+              const resJob = await executeCustomLabelPrintJob(payload, jobId, jobCtx);
+              try {
+                warehouseDB.appendPrintLog({
+                  source: 'custom-label',
+                  jobId,
+                  category: 'custom-template',
+                  templateName: payload.templateName || 'Tem thiết kế',
+                  printer: resJob.printer,
+                  count: resJob.count,
+                  status: 'SUCCESS',
+                  summary: resJob.summary
+                });
+              } catch (logErr) {}
+              broadcastSSE({
+                type: 'PRINT_STATUS',
+                status: 'SUCCESS',
+                jobId,
+                summary: resJob.summary,
+                remainingInQueue: Math.max(0, activeJobCount - 1),
+                time: new Date().toLocaleTimeString('vi-VN')
+              });
+            } catch (err) {
+              if (!isJobCancelled(jobCtx) && !(err && err.isCancelled)) {
+                console.error(`❌ Lỗi in mẫu thiết kế #${jobId}:`, err.message);
+                try {
+                  warehouseDB.appendPrintLog({
+                    source: 'custom-label',
+                    jobId,
+                    category: 'custom-template',
+                    templateName: payload.templateName || 'Tem thiết kế',
+                    status: 'ERROR',
+                    error: err.message
+                  });
+                } catch (logErr) {}
+                broadcastSSE({
+                  type: 'PRINT_STATUS',
+                  status: 'ERROR',
+                  jobId,
+                  error: err.message,
+                  remainingInQueue: Math.max(0, activeJobCount - 1),
+                  time: new Date().toLocaleTimeString('vi-VN')
+                });
+              }
+            } finally {
+              activePrintJobs.delete(jobId);
+              activeJobCount = Math.max(0, activeJobCount - 1);
+            }
+          })();
+
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({
+            success: true,
+            jobId,
+            queuePosition: queuePos,
+            message: `Đã chuyển lệnh in #${jobId} (${payload.templateName || 'Tem thiết kế'}) tới trạm in!`
+          }));
+        })
+        .catch(err => {
+          res.writeHead(400, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
+          res.end(JSON.stringify({ success: false, error: err.message }));
+        });
+      return;
+    }
+  }
+
+  // 3.8. API Database (Phieu kien, Mau tem, Log & Quan tri admin.html)
+  if (cleanUrlPath === '/api/shipping-slips/record' || cleanUrlPath === '/api/print-logs' || cleanUrlPath.startsWith('/api/admin')) {
+    handleDbAndAdminRoutes(req, res).catch(err => {
+      if (!res.headersSent) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+        res.end(JSON.stringify({ success: false, error: err.message }));
+      }
+    });
+    return;
+  }
+
+  // 4. Phục vụ file tĩnh (HTML, CSS, JS) - chặn truy cập thư mục nội bộ & file bí mật
   const reqPath = req.url.split('?')[0];
-  let filePath = path.join(ROOT_DIR, reqPath === '/' ? 'index.html' : reqPath);
+  const decodedPath = (() => { try { return decodeURIComponent(reqPath); } catch (e) { return reqPath; } })();
+  const relPath = (decodedPath === '/' ? 'index.html' : decodedPath).replace(/^\/+/, '');
+  const resolvedRoot = path.resolve(ROOT_DIR);
+  const filePath = path.resolve(ROOT_DIR, relPath);
+  const isInsideRoot = filePath === resolvedRoot || filePath.startsWith(resolvedRoot + path.sep);
+  const forbiddenPrefix = /^(data|logs|lib|\.git|\.bangiao|\.archify|\.impeccable|scripts|tests|session-handoff|graphify-out)(\/|\\|$)/i;
+  const forbiddenFile = /^(kiotviet\.|admin-auth\.json|admin\.env|\.env)/i;
+  if (!isInsideRoot || forbiddenPrefix.test(relPath) || forbiddenFile.test(path.basename(relPath))) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('403 Không có quyền truy cập');
+    return;
+  }
   fs.stat(filePath, (err, stats) => {
     if (err || !stats.isFile()) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -2104,6 +2525,7 @@ process.on('unhandledRejection', (reason) => {
 });
 
 if (require.main === module) {
+  warehouseDB.init();
   server.listen(PORT, '0.0.0.0', async () => {
     const initP = getInstalledPrinters(true);
     const { allRollPrinters } = await getReadyRollPrinters(initP);
@@ -2134,6 +2556,7 @@ if (require.main === module) {
 
 module.exports = {
   ROLL_PARALLEL_CONFIG,
+  TEMPLATES_DIR,
   planRollDistribution,
   selectSingleRollPrinter,
   getInstalledPrinters,
@@ -2141,10 +2564,15 @@ module.exports = {
   buildRollHtmlForItem,
   renderHtmlToPng,
   spoolPngToPrinter,
+  listSavedTemplates,
+  saveTemplateToServer,
+  deleteTemplateFromServer,
   getBrowserPath,
   checkTcpPort,
   createJobContext,
   isJobCancelled,
   cancelAllPrintJobs,
-  server
+  server,
+  warehouseDB,
+  adminAuth
 };

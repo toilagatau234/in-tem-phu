@@ -32,4 +32,8 @@ Ban chi can su dung cac cong cu nay khi xay ra su co may in:
 [8] 8-Mo-Tool-Cai-DHCP-KPOS.bat
     - Gui lenh bat che do tu nhan IP (DHCP) qua cap USB hoac mo Diagnostic Tool cho ca Xprinter & KPOS 365B.
 
+[9] 9-Cai-Dat-Auto-Update-GitHub.bat
+    - Thiet lap tu khoi dong server.js khi mo Windows va huong dan ket noi GitHub Actions Self-Hosted Runner
+      de tu dong cap nhat code moi tren may kho moi khi push len nhanh main.
+
 ========================================================================
