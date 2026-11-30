@@ -26,12 +26,14 @@ if ($DryRun -eq 1) {
 
 Push-Location $AppDir
 try {
+    $resolvedAppDir = (Resolve-Path $AppDir).Path
+    $gitSafeDir = $resolvedAppDir -replace '\\', '/'
     Write-Host "[1/4] Dang cap nhat ma nguon tu origin/main (giu nguyen data/, logs/, kiotviet.env)..."
-    git fetch origin main
+    git -c "safe.directory=$gitSafeDir" -c "safe.directory=*" fetch origin main
     if ($LASTEXITCODE -ne 0) {
         throw "git fetch origin main that bai"
     }
-    git reset --hard origin/main
+    git -c "safe.directory=$gitSafeDir" -c "safe.directory=*" reset --hard origin/main
     if ($LASTEXITCODE -ne 0) {
         throw "git reset --hard origin/main that bai"
     }
